@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Cat — Epic 02 (V1.5) 交互原型</title>
+  <style>
+    :root,
+    [data-theme="obsidian"] {
+      --mc-bg-canvas: #0D1017;
+      --mc-bg-elevated: #131722;
+      --mc-bg-preview: #0F131C;
+      --mc-bg-hover: #1B2130;
+      --mc-bg-code: #161B26;
+      --mc-bg-scrim: rgba(5, 7, 10, 0.72);
+      --mc-fg-primary: #E6EDF3;
+      --mc-fg-muted: #8B949E;
+      --mc-fg-subtle: #57606A;
+      --mc-fg-on-accent: #071018;
+      --mc-accent: #38BDF8;
+      --mc-accent-tint: #13293A;
+      --mc-border-hairline: #1E2533;
+      --mc-border-strong: #2C364A;
+      --mc-status-success: #34D399;
+      --mc-status-warn: #FBBF24;
+      --mc-status-danger: #F87171;
+      --mc-syntax-heading: #7DD3FC;
+      --mc-syntax-code: #A5F3FC;
+      --mc-syntax-link: #60A5FA;
+      --mc-syntax-quote: #94A3B8;
+    }
+
+    [data-theme="graphite"] {
+      --mc-bg-canvas: #141416;
+      --mc-bg-elevated: #1C1C21;
+      --mc-bg-preview: #17171A;
+      --mc-bg-hover: #26262E;
+      --mc-bg-code: #202026;
+      --mc-bg-scrim: rgba(10, 10, 12, 0.72);
+      --mc-fg-primary: #ECECF1;
+      --mc-fg-muted: #9898A6;
+      --mc-fg-subtle: #5E5E6E;
+      --mc-fg-on-accent: #0F0D18;
+      --mc-accent: #A78BFA;
+      --mc-accent-tint: #28223D;
+      --mc-border-hairline: #27272E;
+      --mc-border-strong: #3A3A46;
+      --mc-status-success: #34D399;
+      --mc-status-warn: #FBBF24;
+      --mc-status-danger: #F87171;
+      --mc-syntax-heading: #C4B5FD;
+      --mc-syntax-code: #DDD6FE;
+      --mc-syntax-link: #93C5FD;
+      --mc-syntax-quote: #A1A1AA;
+    }
+
+    [data-theme="paper"] {
+      --mc-bg-canvas: #F8FAFC;
+      --mc-bg-elevated: #F1F5F9;
+      --mc-bg-preview: #FFFFFF;
+      --mc-bg-hover: #E2E8F0;
+      --mc-bg-code: #F1F5F9;
+      --mc-bg-scrim: rgba(15, 23, 42, 0.35);
+      --mc-fg-primary: #0F172A;
+      --mc-fg-muted: #475569;
+      --mc-fg-subtle: #94A3B8;
+      --mc-fg-on-accent: #FFFFFF;
+      --mc-accent: #0284C7;
+      --mc-accent-tint: #E0F2FE;
+      --mc-border-hairline: #E2E8F0;
+      --mc-border-strong: #CBD5E1;
+      --mc-status-success: #059669;
+      --mc-status-warn: #D97706;
+      --mc-status-danger: #DC2626;
+      --mc-syntax-heading: #0369A1;
+      --mc-syntax-code: #0F766E;
+      --mc-syntax-link: #2563EB;
+      --mc-syntax-quote: #64748B;
+    }
+
+    :root {
+      --mc-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+      --mc-font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+      --mc-font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+      --mc-radius-sm: 4px;
+      --mc-radius-md: 8px;
+      --mc-radius-lg: 12px;
+      --mc-topbar-height: 34px;
+      --mc-statusbar-height: 24px;
+      --mc-resizer-width: 5px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--mc-bg-canvas);
+      color: var(--mc-fg-primary);
+      font-family: var(--mc-font-ui);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Topbar (34px) */
+    .topbar {
+      height: var(--mc-topbar-height);
+      background: var(--mc-bg-elevated);
+      border-bottom: 1px solid var(--mc-border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 500;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 6px;
+      margin-right: 4px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: var(--mc-border-strong);
+    }
+
+    .doc-title {
+      color: var(--mc-fg-primary);
+      font-family: var(--mc-font-mono);
+      font-size: 12px;
+    }
+
+    .proto-badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: var(--mc-accent-tint);
+      color: var(--mc-accent);
+      border: 1px solid color-mix(in srgb, var(--mc-accent) 30%, transparent);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-top {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--mc-fg-muted);
+      font-family: var(--mc-font-ui);
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+    }
+
+    .btn-top:hover {
+      background: var(--mc-bg-hover);
+      color: var(--mc-fg-primary);
+    }
+
+    .save-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: color-mix(in srgb, var(--mc-bg-hover) 60%, transparent);
+      margin-left: 4px;
+    }
+
+    .save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--mc-status-success);
+    }
+
+    .save-dot.saving {
+      background: var(--mc-status-warn);
+    }
+
+    /* Main Dual Pane */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    .editor-pane {
+      width: 50%;
+      min-width: 25%;
+      max-width: 75%;
+      background: var(--mc-bg-canvas);
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .editor-scroller {
+      flex: 1;
+      display: flex;
+      overflow-y: auto;
+      padding: 20px 0;
+      position: relative;
+    }
+
+    .gutter {
+      width: 44px;
+      flex-shrink: 0;
+      text-align: right;
+      padding-right: 12px;
+      color: var(--mc-fg-subtle);
+      font-family: var(--mc-font-mono);
+      font-size: 13.5px;
+      line-height: 1.7;
+      user-select: none;
+    }
+
+    .editor-textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: var(--mc-fg-primary);
+      caret-color: var(--mc-accent);
+      font-family: var(--mc-font-mono);
+      font-size: 13.5px;
+      line-height: 1.7;
+      padding-right: 24px;
+      overflow: hidden;
+      min-height: 100%;
+    }
+
+    .resizer {
+      width: var(--mc-resizer-width);
+      background: var(--mc-border-hairline);
+      cursor: col-resize;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 120ms ease;
+    }
+
+    .resizer::before {
+      content: "";
+      position: absolute;
+      inset: 0 -4px;
+    }
+
+    .resizer:hover,
+    .resizer.dragging {
+      background: var(--mc-accent);
+    }
+
+    .preview-pane {
+      flex: 1;
+      background: var(--mc-bg-preview);
+      overflow-y: auto;
+      padding: 24px 32px;
+    }
+
+    .markdown-preview {
+      max-width: 72ch;
+      margin: 0 auto;
+      font-family: var(--mc-font-prose);
+      font-size: 15px;
+      line-height: 1.72;
+      color: var(--mc-fg-primary);
+    }
+
+    .markdown-preview h1 {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+      color: var(--mc-syntax-heading);
+      margin: 0 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--mc-border-hairline);
+    }
+
+    .markdown-preview h2 {
+      font-size: 19.5px;
+      font-weight: 650;
+      line-height: 1.35;
+      color: var(--mc-syntax-heading);
+      margin: 24px 0 10px;
+    }
+
+    .markdown-preview h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--mc-syntax-heading);
+      margin: 18px 0 8px;
+    }
+
+    .markdown-preview p {
+      margin: 0 0 12px;
+    }
+
+    .markdown-preview hr {
+      border: none;
+      border-top: 1px solid var(--mc-border-strong);
+      margin: 20px 0;
+    }
+
+    .markdown-preview blockquote {
+      border-left: 3px solid var(--mc-accent);
+      background: var(--mc-accent-tint);
+      color: var(--mc-syntax-quote);
+      padding: 8px 14px;
+      border-radius: 0 var(--mc-radius-sm) var(--mc-radius-sm) 0;
+      margin: 12px 0;
+    }
+
+    .markdown-preview code {
+      font-family: var(--mc-font-mono);
+      font-size: 13px;
+      background: var(--mc-bg-code);
+      color: var(--mc-syntax-code);
+      padding: 2px 5px;
+      border-radius: var(--mc-radius-sm);
+    }
+
+    .markdown-preview pre {
+      background: var(--mc-bg-code);
+      border: 1px solid var(--mc-border-hairline);
+      border-radius: var(--mc-radius-md);
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+
+    .markdown-preview pre code {
+      background: transparent;
+      padding: 0;
+    }
+
+    .markdown-preview ul {
+      padding-left: 22px;
+      margin: 8px 0 12px;
+    }
+
+    .markdown-preview li.task-item {
+      list-style: none;
+      margin-left: -18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .markdown-preview input[type="checkbox"] {
+      accent-color: var(--mc-accent);
+    }
+
+    /* Slash Command Popover */
+    .slash-popover {
+      position: fixed;
+      width: 268px;
+      background: var(--mc-bg-elevated);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-md);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+      padding: 4px;
+      z-index: 40;
+      display: none;
+    }
+
+    .slash-popover.open {
+      display: block;
+    }
+
+    .slash-list {
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .slash-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 4px;
+      margin-top: 4px;
+      border-top: 1px solid var(--mc-border-hairline);
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      cursor: pointer;
+    }
+
+    .slash-footer:hover {
+      color: var(--mc-fg-primary);
+    }
+
+    .slash-header {
+      font-size: 10px;
+      color: var(--mc-fg-subtle);
+      padding: 4px 8px 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .slash-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--mc-fg-primary);
+    }
+
+    .slash-item:hover,
+    .slash-item.active {
+      background: var(--mc-accent-tint);
+    }
+
+    .slash-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slash-icon {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--mc-radius-sm);
+      background: var(--mc-bg-hover);
+      color: var(--mc-accent);
+      font-family: var(--mc-font-mono);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .slash-hint {
+      font-family: var(--mc-font-mono);
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+    }
+
+    .slash-empty {
+      padding: 10px 8px;
+      font-size: 12px;
+      color: var(--mc-fg-muted);
+      text-align: center;
+    }
+
+    /* Ultra-thin Statusbar (24px) */
+    .statusbar {
+      height: var(--mc-statusbar-height);
+      background: var(--mc-bg-elevated);
+      border-top: 1px solid var(--mc-border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      user-select: none;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-sep {
+      width: 1px;
+      height: 11px;
+      background: var(--mc-border-strong);
+    }
+
+    .status-btn {
+      background: transparent;
+      border: none;
+      color: var(--mc-fg-muted);
+      font-family: var(--mc-font-ui);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-btn:hover {
+      background: var(--mc-bg-hover);
+      color: var(--mc-fg-primary);
+    }
+
+    .status-btn.active {
+      color: var(--mc-accent);
+    }
+
+    .theme-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: var(--mc-accent);
+      border: 1px solid var(--mc-border-strong);
+    }
+
+    /* Theme Picker Popover */
+    .theme-popover {
+      position: fixed;
+      right: 12px;
+      bottom: 30px;
+      width: 236px;
+      background: var(--mc-bg-elevated);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-md);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      padding: 6px;
+      z-index: 50;
+      display: none;
+    }
+
+    .theme-popover.from-top {
+      bottom: auto;
+      top: 40px;
+      right: 110px;
+    }
+
+    .theme-popover.open {
+      display: block;
+    }
+
+    .theme-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 8px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--mc-fg-primary);
+    }
+
+    .theme-option:hover {
+      background: var(--mc-bg-hover);
+    }
+
+    .theme-option.selected {
+      background: var(--mc-accent-tint);
+    }
+
+    .theme-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-preview-dots {
+      display: flex;
+      gap: 3px;
+    }
+
+    .theme-preview-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      border: 1px solid rgba(128, 128, 128, 0.3);
+    }
+
+    .theme-check {
+      color: var(--mc-accent);
+      font-size: 11px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="traffic-lights">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </div>
+        <span class="doc-title">20261213-204500.md</span>
+        <span class="proto-badge">E02 交互原型</span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn-top" id="demoSlashBtn" title="演示在光标处触发 / 面板">演示 / 面板</button>
+        <button class="btn-top" type="button">新建</button>
+        <button class="btn-top" type="button">打开历史</button>
+        <button class="btn-top" type="button">存储路径</button>
+        <button class="btn-top" id="topThemeBtn" type="button" style="display:inline-flex;align-items:center;gap:5px;">
+          <span class="theme-swatch"></span>
+          <span>主题</span>
+        </button>
+        <span class="save-pill">
+          <span class="save-dot" id="saveDot"></span>
+          <span id="saveText">已自动保存</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <section class="editor-pane" id="editorPane">
+        <div class="editor-scroller" id="editorScroller">
+          <div class="gutter" id="gutter"></div>
+          <textarea class="editor-textarea" id="editor" spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <div class="resizer" id="resizer" title="拖拽调整分屏比例，双击恢复 50%"></div>
+
+      <section class="preview-pane" id="previewPane">
+        <article class="markdown-preview" id="preview"></article>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <div class="status-group">
+        <span>~/Documents/MarkdownCat</span>
+        <span class="status-sep"></span>
+        <span id="splitLabel">50% / 50%</span>
+      </div>
+
+      <div class="status-group">
+        <span id="wordCountLabel">0 字 · 0 字符</span>
+        <span class="status-sep"></span>
+        <button class="status-btn active" id="syncScrollBtn" type="button">
+          <span id="syncLabel">同步滚动: 开</span>
+        </button>
+        <span class="status-sep"></span>
+        <button class="status-btn" id="themeBtn" type="button">
+          <span class="theme-swatch"></span>
+          <span id="themeNameLabel">Obsidian Studio</span>
+          <span>▾</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Slash Command Popover -->
+  <div class="slash-popover" id="slashPopover" role="listbox" aria-label="Markdown 快捷语法">
+    <div class="slash-header">插入语法</div>
+    <div class="slash-list" id="slashList"></div>
+    <div class="slash-footer" id="slashCloseFooter">
+      <span>关闭菜单</span>
+      <span class="slash-hint">esc</span>
+    </div>
+  </div>
+
+  <!-- Theme Picker Popover -->
+  <div class="theme-popover" id="themePopover" role="listbox" aria-label="Antigravity 主题">
+    <div class="slash-header">Antigravity ThemePreset</div>
+    <div class="theme-option selected" data-theme-id="obsidian" data-theme-name="Obsidian Studio">
+      <div class="theme-meta">
+        <div class="theme-preview-dots">
+          <span style="background:#0D1017"></span>
+          <span style="background:#38BDF8"></span>
+        </div>
+        <span>Obsidian Studio</span>
+      </div>
+      <span class="theme-check">✓</span>
+    </div>
+    <div class="theme-option" data-theme-id="graphite" data-theme-name="Midnight Graphite">
+      <div class="theme-meta">
+        <div class="theme-preview-dots">
+          <span style="background:#141416"></span>
+          <span style="background:#A78BFA"></span>
+        </div>
+        <span>Midnight Graphite</span>
+      </div>
+      <span class="theme-check"></span>
+    </div>
+    <div class="theme-option" data-theme-id="paper" data-theme-name="Paper Studio">
+      <div class="theme-meta">
+        <div class="theme-preview-dots">
+          <span style="background:#F8FAFC"></span>
+          <span style="background:#0284C7"></span>
+        </div>
+        <span>Paper Studio</span>
+      </div>
+      <span class="theme-check"></span>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_MD = `# Markdown Cat V1.5 写作体验
+
+欢迎体验 **Epic 02（写作效率与 Antigravity 视觉增强）** 可交互原型。你可以在左侧直接编辑，体验以下核心能力：
+
+## 1. 快捷语法面板（输入 /）
+
+在任意新行输入 \`/\`（例如 \`/h2\` 或 \`/todo\`），或点击顶栏「**演示 / 面板**」按钮即可呼出跟随光标的快捷面板。
+
+- [x] 输入 \`/\` 呼出常用 Markdown 语法
+- [ ] 使用 \`↑ / ↓\` 选择并回车插入
+- [ ] 按 \`Esc\` 或继续输入不匹配字符自动收起
+
+## 2. 实时字数统计与双栏同步滚动
+
+观察右下角超薄状态栏（24px）：
+- 中英文混排字数与字符数实时刷新
+- 滚动左侧源码或右侧预览，另一栏会保持同步定位
+
+---
+
+> 提示：点击右下角 **Obsidian Studio ▾**，无需刷新页面即可零闪烁切换 3 套 Antigravity 风格预设主题。
+
+\`\`\`ts
+// --mc-* CSS 变量即时切换，不触发重排闪烁
+document.documentElement.dataset.theme = "graphite";
+\`\`\`
+
+## 3. 长文档滚动测试段落
+
+第一段：精密写作仪器感来自于克制的 1px 细线与低干扰层级。
+
+第二段：双栏同步滚动让初学者在长文档中也能随时对照源码与排版。
+
+第三段：所有 ThemePreset 均基于本地静态 CSS 变量，完全离线运行。
+
+第四段：写完即自动保存，不打断思路。`;
+
+    const SLASH_COMMANDS = [
+      { id: "h1", label: "标题 1", keywords: "h1 title biaoti 标题", icon: "H1", hint: "#", insert: "# " },
+      { id: "h2", label: "标题 2", keywords: "h2 subtitle 标题", icon: "H2", hint: "##", insert: "## " },
+      { id: "h3", label: "标题 3", keywords: "h3 标题", icon: "H3", hint: "###", insert: "### " },
+      { id: "h4", label: "标题 4", keywords: "h4 标题", icon: "H4", hint: "####", insert: "#### " },
+      { id: "ul", label: "项目符号列表", keywords: "ul bullet list 列表 无序", icon: "≡", hint: "-", insert: "- " },
+      { id: "ol", label: "有序列表", keywords: "ol ordered number 列表 有序", icon: "1.", hint: "1.", insert: "1. " },
+      { id: "todo", label: "待办事项", keywords: "todo task check 待办", icon: "☑", hint: "[]", insert: "- [ ] " },
+      { id: "callout", label: "标注", keywords: "callout note tip 标注 提示", icon: "T", hint: "[!NOTE]", insert: "> [!NOTE]\n> " },
+      { id: "quote", label: "引用", keywords: "quote blockquote 引用", icon: "❝", hint: "\"", insert: "> " },
+      { id: "table", label: "表格", keywords: "table grid 表格", icon: "⊞", hint: "| |", insert: "| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n" },
+      { id: "hr", label: "分隔线", keywords: "hr divider line 分隔", icon: "—", hint: "---", insert: "---\n" },
+      { id: "code", label: "代码块", keywords: "code fence 代码", icon: "</>", hint: "```", insert: "```\n\n```" },
+      { id: "link", label: "链接", keywords: "link url 链接", icon: "🔗", hint: "[]()", insert: "[链接文字](https://)" },
+    ];
+
+    const editor = document.getElementById("editor");
+    const gutter = document.getElementById("gutter");
+    const preview = document.getElementById("preview");
+    const editorScroller = document.getElementById("editorScroller");
+    const previewPane = document.getElementById("previewPane");
+    const wordCountLabel = document.getElementById("wordCountLabel");
+    const saveDot = document.getElementById("saveDot");
+    const saveText = document.getElementById("saveText");
+
+    const slashPopover = document.getElementById("slashPopover");
+    const slashList = document.getElementById("slashList");
+    const slashCloseFooter = document.getElementById("slashCloseFooter");
+    const demoSlashBtn = document.getElementById("demoSlashBtn");
+
+    const themeBtn = document.getElementById("themeBtn");
+    const topThemeBtn = document.getElementById("topThemeBtn");
+    const themePopover = document.getElementById("themePopover");
+    const themeNameLabel = document.getElementById("themeNameLabel");
+
+    const syncScrollBtn = document.getElementById("syncScrollBtn");
+    const syncLabel = document.getElementById("syncLabel");
+    const editorPane = document.getElementById("editorPane");
+    const resizer = document.getElementById("resizer");
+    const workspace = document.getElementById("workspace");
+    const splitLabel = document.getElementById("splitLabel");
+
+    let slashOpen = false;
+    let slashStartIdx = -1;
+    let slashActiveIndex = 0;
+    let filteredCommands = [...SLASH_COMMANDS];
+    let syncEnabled = true;
+    let isSyncing = false;
+    let saveTimer = null;
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderInline(text) {
+      let out = escapeHtml(text);
+      out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      return out;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.split("\n");
+      let html = "";
+      let inCode = false;
+      let codeBuf = [];
+      let inList = false;
+
+      const closeList = () => {
+        if (inList) {
+          html += "</ul>";
+          inList = false;
+        }
+      };
+
+      for (const line of lines) {
+        if (line.startsWith("```")) {
+          closeList();
+          if (!inCode) {
+            inCode = true;
+            codeBuf = [];
+          } else {
+            html += `<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`;
+            inCode = false;
+          }
+          continue;
+        }
+        if (inCode) {
+          codeBuf.push(line);
+          continue;
+        }
+        if (/^---+$/.test(line.trim())) {
+          closeList();
+          html += "<hr />";
+          continue;
+        }
+        const h3 = /^###\s+(.*)$/.exec(line);
+        if (h3) {
+          closeList();
+          html += `<h3>${renderInline(h3[1])}</h3>`;
+          continue;
+        }
+        const h2 = /^##\s+(.*)$/.exec(line);
+        if (h2) {
+          closeList();
+          html += `<h2>${renderInline(h2[1])}</h2>`;
+          continue;
+        }
+        const h1 = /^#\s+(.*)$/.exec(line);
+        if (h1) {
+          closeList();
+          html += `<h1>${renderInline(h1[1])}</h1>`;
+          continue;
+        }
+        const quote = /^>\s?(.*)$/.exec(line);
+        if (quote) {
+          closeList();
+          html += `<blockquote>${renderInline(quote[1])}</blockquote>`;
+          continue;
+        }
+        const task = /^-\s+\[([ xX])\]\s*(.*)$/.exec(line);
+        if (task) {
+          if (!inList) {
+            html += "<ul>";
+            inList = true;
+          }
+          const checked = task[1].toLowerCase() === "x" ? "checked" : "";
+          html += `<li class="task-item"><input type="checkbox" disabled ${checked} /><span>${renderInline(task[2])}</span></li>`;
+          continue;
+        }
+        const li = /^-\s+(.*)$/.exec(line);
+        if (li) {
+          if (!inList) {
+            html += "<ul>";
+            inList = true;
+          }
+          html += `<li>${renderInline(li[1])}</li>`;
+          continue;
+        }
+        if (line.trim() === "") {
+          closeList();
+          continue;
+        }
+        closeList();
+        html += `<p>${renderInline(line)}</p>`;
+      }
+      closeList();
+      if (inCode) {
+        html += `<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`;
+      }
+      preview.innerHTML = html;
+    }
+
+    function updateWordCount(text) {
+      const cjk = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+      const latinWords = (text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, " ").match(/[A-Za-z0-9_]+/g) || []).length;
+      const words = cjk + latinWords;
+      const chars = text.length;
+      wordCountLabel.textContent = `${words.toLocaleString()} 字 · ${chars.toLocaleString()} 字符`;
+    }
+
+    function updateGutterAndHeight() {
+      const lines = editor.value.split("\n").length;
+      let gutterHtml = "";
+      for (let i = 1; i <= lines; i++) {
+        gutterHtml += `<div>${i}</div>`;
+      }
+      gutter.innerHTML = gutterHtml;
+      editor.style.height = "auto";
+      editor.style.height = Math.max(editor.scrollHeight, editorScroller.clientHeight - 40) + "px";
+    }
+
+    function triggerSaveFeedback() {
+      saveDot.classList.add("saving");
+      saveText.textContent = "保存中…";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveDot.classList.remove("saving");
+        saveText.textContent = "已自动保存";
+      }, 450);
+    }
+
+    function updateAll(fromUser = false) {
+      renderMarkdown(editor.value);
+      updateWordCount(editor.value);
+      updateGutterAndHeight();
+      if (fromUser) triggerSaveFeedback();
+    }
+
+    // Slash Command Logic
+    function getCaretRect() {
+      const pos = editor.selectionStart;
+      const textBefore = editor.value.slice(0, pos);
+      const linesBefore = textBefore.split("\n");
+      const lineIdx = linesBefore.length - 1;
+      const colIdx = linesBefore[lineIdx].length;
+      const rect = editor.getBoundingClientRect();
+      const lineHeight = 23;
+      const caretTop = rect.top + lineIdx * lineHeight;
+      const caretBottom = caretTop + lineHeight;
+      const left = Math.min(rect.left + Math.min(colIdx * 8.2, 260) + 8, window.innerWidth - 280);
+      return { caretTop, caretBottom, left: Math.max(12, left) };
+    }
+
+    function positionSlashPopover() {
+      const { caretTop, caretBottom, left } = getCaretRect();
+      const topbarHeight = 34;
+      const statusbarHeight = 24;
+      const margin = 8;
+      const popoverHeight = slashPopover.offsetHeight || 340;
+      const spaceBelow = window.innerHeight - statusbarHeight - margin - caretBottom;
+      const spaceAbove = caretTop - topbarHeight - margin;
+
+      let top;
+      if (spaceBelow >= popoverHeight) {
+        top = caretBottom + 4;
+      } else if (spaceAbove >= popoverHeight) {
+        top = caretTop - popoverHeight - 4;
+      } else if (spaceAbove > spaceBelow) {
+        top = Math.max(topbarHeight + 4, caretTop - popoverHeight - 4);
+      } else {
+        top = Math.min(caretBottom + 4, window.innerHeight - statusbarHeight - popoverHeight - 4);
+      }
+      slashPopover.style.top = `${Math.max(topbarHeight + 4, top)}px`;
+      slashPopover.style.left = `${left}px`;
+    }
+
+    function renderSlashList() {
+      if (filteredCommands.length === 0) {
+        slashList.innerHTML = `<div class="slash-empty">无匹配语法，继续输入将关闭</div>`;
+        return;
+      }
+      slashList.innerHTML = filteredCommands
+        .map(
+          (cmd, i) => `
+          <div class="slash-item ${i === slashActiveIndex ? "active" : ""}" data-cmd-id="${cmd.id}">
+            <div class="slash-item-left">
+              <span class="slash-icon">${cmd.icon}</span>
+              <span>${cmd.label}</span>
+            </div>
+            <span class="slash-hint">${escapeHtml(cmd.hint.trim())}</span>
+          </div>`
+        )
+        .join("");
+
+      slashList.querySelectorAll(".slash-item").forEach((el) => {
+        el.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          const cmd = SLASH_COMMANDS.find((c) => c.id === el.dataset.cmdId);
+          if (cmd) applySlashCommand(cmd);
+        });
+      });
+    }
+
+    function openSlash(startIdx) {
+      slashOpen = true;
+      slashStartIdx = startIdx;
+      slashActiveIndex = 0;
+      filteredCommands = [...SLASH_COMMANDS];
+      slashPopover.classList.add("open");
+      renderSlashList();
+      positionSlashPopover();
+    }
+
+    function closeSlash() {
+      slashOpen = false;
+      slashStartIdx = -1;
+      slashPopover.classList.remove("open");
+    }
+
+    function applySlashCommand(cmd) {
+      const pos = editor.selectionStart;
+      const before = editor.value.slice(0, slashStartIdx);
+      const after = editor.value.slice(pos);
+      editor.value = before + cmd.insert + after;
+      const newCursor = before.length + (cmd.id === "code" ? 4 : cmd.insert.length);
+      editor.focus();
+      editor.setSelectionRange(newCursor, newCursor);
+      closeSlash();
+      updateAll(true);
+    }
+
+    editor.addEventListener("input", () => {
+      updateAll(true);
+      const pos = editor.selectionStart;
+      const textBefore = editor.value.slice(0, pos);
+      const lineStart = textBefore.lastIndexOf("\n") + 1;
+      const linePrefix = textBefore.slice(lineStart);
+      const match = /(?:^|\s)\/([a-zA-Z0-9]*)$/.exec(linePrefix);
+      if (match) {
+        const query = match[1].toLowerCase();
+        const slashOffset = pos - match[1].length - 1;
+        if (!slashOpen) {
+          openSlash(slashOffset);
+        }
+        filteredCommands = SLASH_COMMANDS.filter(
+          (c) => c.id.includes(query) || c.label.includes(query) || c.keywords.includes(query)
+        );
+        slashActiveIndex = 0;
+        renderSlashList();
+        positionSlashPopover();
+      } else if (slashOpen) {
+        closeSlash();
+      }
+    });
+
+    editor.addEventListener("keydown", (e) => {
+      if (!slashOpen) return;
+      if (e.key === "ArrowDown" && filteredCommands.length > 0) {
+        e.preventDefault();
+        slashActiveIndex = (slashActiveIndex + 1) % filteredCommands.length;
+        renderSlashList();
+      } else if (e.key === "ArrowUp" && filteredCommands.length > 0) {
+        e.preventDefault();
+        slashActiveIndex = (slashActiveIndex - 1 + filteredCommands.length) % filteredCommands.length;
+        renderSlashList();
+      } else if (e.key === "Enter" && filteredCommands.length > 0) {
+        e.preventDefault();
+        applySlashCommand(filteredCommands[slashActiveIndex]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeSlash();
+      }
+    });
+
+    demoSlashBtn.addEventListener("click", () => {
+      const pos = editor.value.length;
+      const prefix = editor.value.endsWith("\n") ? "/" : "\n/";
+      editor.value += prefix;
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+      updateAll(true);
+      openSlash(editor.value.length - 1);
+    });
+
+    // Dual-pane Sync Scroll
+    function syncScroll(source, target) {
+      if (!syncEnabled || isSyncing) return;
+      const sourceMax = source.scrollHeight - source.clientHeight;
+      const targetMax = target.scrollHeight - target.clientHeight;
+      if (sourceMax <= 0 || targetMax <= 0) return;
+      isSyncing = true;
+      const ratio = source.scrollTop / sourceMax;
+      target.scrollTop = ratio * targetMax;
+      requestAnimationFrame(() => {
+        isSyncing = false;
+      });
+    }
+
+    editorScroller.addEventListener("scroll", () => syncScroll(editorScroller, previewPane));
+    previewPane.addEventListener("scroll", () => syncScroll(previewPane, editorScroller));
+
+    syncScrollBtn.addEventListener("click", () => {
+      syncEnabled = !syncEnabled;
+      syncScrollBtn.classList.toggle("active", syncEnabled);
+      syncLabel.textContent = `同步滚动: ${syncEnabled ? "开" : "关"}`;
+    });
+
+    slashCloseFooter.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      closeSlash();
+      editor.focus();
+    });
+
+    // Theme Picker
+    function toggleThemePopover(fromTop) {
+      const isSameAnchor = themePopover.classList.contains("from-top") === fromTop;
+      if (themePopover.classList.contains("open") && isSameAnchor) {
+        themePopover.classList.remove("open");
+        return;
+      }
+      themePopover.classList.toggle("from-top", fromTop);
+      themePopover.classList.add("open");
+    }
+
+    themeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleThemePopover(false);
+    });
+
+    topThemeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleThemePopover(true);
+    });
+
+    themePopover.querySelectorAll(".theme-option").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const id = opt.dataset.themeId;
+        const name = opt.dataset.themeName;
+        document.documentElement.dataset.theme = id;
+        themeNameLabel.textContent = name;
+        themePopover.querySelectorAll(".theme-option").forEach((o) => {
+          o.classList.toggle("selected", o === opt);
+          o.querySelector(".theme-check").textContent = o === opt ? "✓" : "";
+        });
+        themePopover.classList.remove("open");
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!themePopover.contains(e.target) && !themeBtn.contains(e.target) && !topThemeBtn.contains(e.target)) {
+        themePopover.classList.remove("open");
+      }
+      if (slashOpen && !slashPopover.contains(e.target) && e.target !== editor && e.target !== demoSlashBtn) {
+        closeSlash();
+      }
+    });
+
+    // Split Resizer
+    let dragging = false;
+    resizer.addEventListener("mousedown", () => {
+      dragging = true;
+      resizer.classList.add("dragging");
+      document.body.style.cursor = "col-resize";
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const rect = workspace.getBoundingClientRect();
+      const pct = Math.min(75, Math.max(25, ((e.clientX - rect.left) / rect.width) * 100));
+      editorPane.style.width = `${pct.toFixed(1)}%`;
+      splitLabel.textContent = `${Math.round(pct)}% / ${Math.round(100 - pct)}%`;
+    });
+    window.addEventListener("mouseup", () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove("dragging");
+      document.body.style.cursor = "";
+    });
+    resizer.addEventListener("dblclick", () => {
+      editorPane.style.width = "50%";
+      splitLabel.textContent = "50% / 50%";
+    });
+
+    editor.value = INITIAL_MD;
+    updateAll(false);
+  </script>
+</body>
+</html>

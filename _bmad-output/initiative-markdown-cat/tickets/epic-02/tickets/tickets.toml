@@ -1,0 +1,56 @@
+# Agreed stories for epic-02 (写作效率与 Antigravity 视觉增强（V1.5）).
+# Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Antigravity 多主题切换、状态栏基线与双栏同步滚动"
+description = "Writers see live word/char counts, toggle dual-pane sync scroll in the statusbar, and switch between three Antigravity themes without reload or flicker."
+verify = "Switch themes from both topbar and statusbar, confirm ~/.markdown-cat/config.json persists theme, edit a document to see live word count, and scroll both panes in sync."
+covers = ["E02-REQ-06", "E02-REQ-07", "E02-REQ-08", "E02-REQ-09", "E02-REQ-10", "E02-REQ-11", "E02-REQ-12"]
+okrs = ["OKR-4"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-5"]
+context = [
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/DESIGN.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/EXPERIENCE.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/mockups/epic-02-prototype.html",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md"
+]
+after = ["epic-01"]
+hitl = false
+risk = "low"
+references = [
+  "parent — _bmad-output/initiative-markdown-cat/tickets/epic-02/epic-02.md, section Requirements",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/DESIGN.md",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/EXPERIENCE.md#component-patterns",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/mockups/epic-02-prototype.html",
+  "architecture — _bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md, section Capability map"
+]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "/ 快捷语法命令面板与键盘插入"
+description = "Writers type / at line start or after whitespace to filter and insert 13 common Markdown syntax items via keyboard, with live preview updating within 30 ms."
+verify = "Type /to in the editor, press Enter to insert '- [ ] ', confirm preview renders a task checkbox in <= 30 ms, and verify URL/path suppression and viewport flip."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05"]
+okrs = ["OKR-4"]
+invariants = ["INV-3", "INV-5"]
+context = [
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/DESIGN.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/EXPERIENCE.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/mockups/epic-02-prototype.html",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md"
+]
+after = [1]
+hitl = false
+risk = "low"
+references = [
+  "parent — _bmad-output/initiative-markdown-cat/tickets/epic-02/epic-02.md, section Requirements",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/DESIGN.md",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/EXPERIENCE.md#component-patterns",
+  "design — _bmad-output/initiative-markdown-cat/tickets/epic-02/ux-epic-epic-02/mockups/epic-02-prototype.html",
+  "architecture — _bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md, section Capability map"
+]
+refine = true
