@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use commands::{
     allocate_blank_filename, init_workspace, list_documents, pick_storage_dir, read_document,
-    report_ui_ready, save_document, update_split_ratio, validate_and_save_storage_dir,
-    StartupState,
+    report_ui_ready, save_document, update_split_ratio, update_theme,
+    validate_and_save_storage_dir, StartupState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -20,6 +20,7 @@ pub fn run(t0: Instant) {
             validate_and_save_storage_dir,
             pick_storage_dir,
             update_split_ratio,
+            update_theme,
             allocate_blank_filename,
             save_document,
             list_documents,

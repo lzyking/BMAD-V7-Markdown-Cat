@@ -6,6 +6,9 @@ import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
 import { createMarkdownPreview, isSafeUri } from "./preview/markdown-preview";
 import { clampSplitRatio, createSplitResizer } from "./workspace/split-resizer";
 import { createSaveQueue } from "./workspace/save-queue";
+import { createSyncScrollController } from "./workspace/sync-scroll";
+import { normalizeThemeId } from "./workspace/theme-manager";
+import { countWordsAndChars, formatWordCount } from "./workspace/word-count";
 import type {
   DocumentContent,
   DocumentListItem,
@@ -34,6 +37,7 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
     validateAndSaveStorageDir: vi.fn(),
     pickStorageDir: vi.fn(),
     updateSplitRatio: vi.fn(async (ratio: number) => clampSplitRatio(ratio)),
+    updateTheme: vi.fn(async (theme: string) => theme),
     allocateBlankFilename: vi.fn().mockResolvedValue({
       filename: "20261213-154800.md",
       full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
@@ -943,6 +947,332 @@ describe("topbar New, Quick-Open History, and Path Switch (E01-REQ-12 / 13 / 14)
     expect(pathScrim.classList.contains("open")).toBe(true);
     expect(root.querySelector("#pmError")!.textContent).toContain("写入被拒绝");
     expect(runtime.editor!.getValue()).toBe("# Unsaved dirty content");
+
+    runtime.destroy();
+  });
+});
+
+describe("word-count (E02-REQ-06, OKR-4)", () => {
+  it("counts CJK + ASCII words and chars accurately and updates 10,000-char doc within 30 ms", () => {
+    expect(formatWordCount(countWordsAndChars(""))).toBe("0 字 · 0 字符");
+    expect(formatWordCount(countWordsAndChars("  ，。！？、"))).toBe("0 字 · 7 字符");
+    expect(formatWordCount(countWordsAndChars("你好 snake_case 123!"))).toBe("5 字 · 18 字符");
+    expect(formatWordCount(countWordsAndChars("あア한"))).toBe("3 字 · 3 字符");
+
+    const sample = "测试 mixed_tokens 2026，。！".repeat(500);
+    expect(sample.length).toBeGreaterThanOrEqual(10000);
+    const start = performance.now();
+    const result = countWordsAndChars(sample);
+    const formatted = formatWordCount(result);
+    const elapsed = performance.now() - start;
+
+    expect(result.chars).toBe(sample.length);
+    expect(result.words).toBe(5 * 500);
+    expect(formatted).toBe(`${5 * 500} 字 · ${sample.length} 字符`);
+    expect(elapsed).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("sync-scroll (E02-REQ-07 / E02-REQ-08)", () => {
+  function makeScroller(scrollHeight: number, clientHeight: number): HTMLElement {
+    const el = document.createElement("div");
+    let scrollTop = 0;
+    Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
+    Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
+    Object.defineProperty(el, "scrollTop", {
+      get: () => scrollTop,
+      set: (v: number) => {
+        scrollTop = Math.max(0, Math.min(scrollHeight - clientHeight, v));
+      },
+      configurable: true,
+    });
+    return el;
+  }
+
+  it("syncs bidirectionally, skips < 1 px and non-scrollable panes, prevents cross-frame loops, and resets", () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+    let nextId = 1;
+    globalThis.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb);
+      return nextId++;
+    };
+    globalThis.cancelAnimationFrame = () => {};
+
+    try {
+      const editorScroller = makeScroller(1200, 200); // max 1000
+      const previewScroller = makeScroller(2200, 200); // max 2000
+      const controller = createSyncScrollController({ editorScroller, previewScroller });
+
+      expect(controller.isEnabled()).toBe(true);
+
+      // Proportional sync editor -> preview
+      editorScroller.scrollTop = 500;
+      editorScroller.dispatchEvent(new Event("scroll"));
+      expect(previewScroller.scrollTop).toBe(1000);
+
+      // Delayed passive scroll on target within 1 rAF must NOT bounce back
+      rafQueue.shift()?.(16);
+      editorScroller.scrollTop = 600;
+      previewScroller.dispatchEvent(new Event("scroll"));
+      expect(editorScroller.scrollTop).toBe(600);
+
+      // After 2nd rAF, genuine scroll on preview syncs back to editor
+      rafQueue.shift()?.(32);
+      previewScroller.scrollTop = 500; // ratio 0.25 -> editor 250
+      previewScroller.dispatchEvent(new Event("scroll"));
+      expect(editorScroller.scrollTop).toBe(250);
+
+      // Skip < 1 px delta
+      editorScroller.scrollTop = 250.2; // ratio 0.2502 -> preview 500.4 (delta 0.4 < 1)
+      editorScroller.dispatchEvent(new Event("scroll"));
+      expect(previewScroller.scrollTop).toBe(500);
+
+      // Reset clears scroll positions
+      controller.reset();
+      expect(editorScroller.scrollTop).toBe(0);
+      expect(previewScroller.scrollTop).toBe(0);
+
+      // Toggle off stops syncing
+      expect(controller.toggle()).toBe(false);
+      editorScroller.scrollTop = 500;
+      editorScroller.dispatchEvent(new Event("scroll"));
+      expect(previewScroller.scrollTop).toBe(0);
+
+      // Non-scrollable pane skips sync
+      controller.setEnabled(true);
+      const flat = makeScroller(200, 200);
+      const c2 = createSyncScrollController({ editorScroller: flat, previewScroller });
+      flat.scrollTop = 0;
+      flat.dispatchEvent(new Event("scroll"));
+      expect(previewScroller.scrollTop).toBe(0);
+
+      controller.destroy();
+      c2.destroy();
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+    }
+  });
+
+  it("resets scroll positions on New and History load in workspace", async () => {
+    const root = makeRoot();
+    const client = makeClient({
+      allocateBlankFilename: vi
+        .fn()
+        .mockResolvedValueOnce({
+          filename: "20261213-154800.md",
+          full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+        })
+        .mockResolvedValueOnce({
+          filename: "20261213-155500.md",
+          full_path: "/Users/alice/Documents/MarkdownCat/20261213-155500.md",
+        }),
+      listDocuments: vi.fn().mockResolvedValue([
+        {
+          filename: "20261213-140000.md",
+          full_path: "/Users/alice/Documents/MarkdownCat/20261213-140000.md",
+          mtime_ms: Date.now() - 1000,
+        },
+      ]),
+      readDocument: vi.fn().mockResolvedValue({
+        filename: "20261213-140000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-140000.md",
+        content: "# History Doc",
+        mtime_ms: Date.now() - 1000,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+    const syncBtn = root.querySelector<HTMLButtonElement>("#syncScrollBtn")!;
+    expect(syncBtn.textContent?.trim()).toBe("同步滚动: 开");
+    syncBtn.click();
+    expect(syncBtn.textContent?.trim()).toBe("同步滚动: 关");
+    syncBtn.click();
+    expect(syncBtn.textContent?.trim()).toBe("同步滚动: 开");
+
+    const previewPane = root.querySelector<HTMLElement>("#previewPane")!;
+    previewPane.scrollTop = 120;
+    root.querySelector<HTMLButtonElement>("#newBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(previewPane.scrollTop).toBe(0);
+
+    previewPane.scrollTop = 90;
+    root.querySelector<HTMLButtonElement>("#historyBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    root
+      .querySelector<HTMLElement>("#historyScrim")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(previewPane.scrollTop).toBe(0);
+    expect(root.querySelector("#wordCountLabel")!.textContent).toBe("2 字 · 13 字符");
+
+    runtime.destroy();
+  });
+});
+
+describe("theme-manager, theme-popover, and persistence isolation (E02-REQ-09..12)", () => {
+  it("normalizes theme IDs strictly and falls back to obsidian", () => {
+    expect(normalizeThemeId("obsidian")).toBe("obsidian");
+    expect(normalizeThemeId("graphite")).toBe("graphite");
+    expect(normalizeThemeId("paper")).toBe("paper");
+    expect(normalizeThemeId("Paper")).toBe("obsidian");
+    expect(normalizeThemeId(" paper ")).toBe("obsidian");
+    expect(normalizeThemeId(null)).toBe("obsidian");
+    expect(normalizeThemeId(123)).toBe("obsidian");
+  });
+
+  it("resolves startup theme before unlock, falls back on invalid theme, and switches without remounting CM6", async () => {
+    const root1 = makeRoot();
+    const client1 = makeClient({
+      initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
+        config: {
+          version: 1,
+          storage_dir: "/Users/alice/Documents/MarkdownCat",
+          split_ratio: 0.5,
+          theme: "paper",
+        },
+        default_dir: "/Users/alice/Documents/MarkdownCat",
+        is_dir_valid: true,
+        validation_error: null,
+      }),
+    });
+
+    const rt1 = await bootstrapWorkspace(root1, client1);
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    expect(root1.querySelector("#themeNameLabel")!.textContent).toBe("Paper Studio");
+
+    const cmViewBefore = rt1.editor!.view;
+    // Dual-trigger toggle & re-anchor
+    const topBtn = root1.querySelector<HTMLButtonElement>("#topThemeBtn")!;
+    const bottomBtn = root1.querySelector<HTMLButtonElement>("#themeBtn")!;
+    const popover = root1.querySelector<HTMLElement>("#themePopover")!;
+
+    topBtn.click();
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(popover.classList.contains("from-top")).toBe(true);
+
+    // Re-anchor to bottom without closing
+    bottomBtn.click();
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(popover.classList.contains("from-top")).toBe(false);
+
+    // Same-trigger toggles closed & restores focus
+    bottomBtn.click();
+    expect(popover.classList.contains("open")).toBe(false);
+    expect(document.activeElement).toBe(bottomBtn);
+
+    // Selecting already active theme closes without calling updateTheme
+    topBtn.click();
+    popover.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(popover.classList.contains("open")).toBe(false);
+    expect(client1.updateTheme).not.toHaveBeenCalled();
+
+    // Keyboard wraparound ArrowUp from paper -> graphite, Enter selects without remounting CM6
+    topBtn.click();
+    popover.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    popover.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.documentElement.dataset.theme).toBe("graphite");
+    expect(root1.querySelector("#themeNameLabel")!.textContent).toBe("Midnight Graphite");
+    expect(client1.updateTheme).toHaveBeenCalledWith("graphite");
+    expect(rt1.editor!.view).toBe(cmViewBefore);
+    expect(document.activeElement).toBe(topBtn);
+
+    // Outside click closes popover
+    topBtn.click();
+    expect(popover.classList.contains("open")).toBe(true);
+    document.body.click();
+    expect(popover.classList.contains("open")).toBe(false);
+
+    rt1.destroy();
+
+    // Invalid theme falls back in-memory to obsidian without overwriting
+    const root2 = makeRoot();
+    const client2 = makeClient({
+      initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
+        config: {
+          version: 1,
+          storage_dir: "/Users/alice/Documents/MarkdownCat",
+          split_ratio: 0.5,
+          theme: "Paper",
+        },
+        default_dir: "/Users/alice/Documents/MarkdownCat",
+        is_dir_valid: true,
+        validation_error: null,
+      }),
+    });
+    const rt2 = await bootstrapWorkspace(root2, client2);
+    expect(document.documentElement.dataset.theme).toBe("obsidian");
+    expect(client2.updateTheme).not.toHaveBeenCalled();
+    rt2.destroy();
+  });
+
+  it("isolates theme write failures from .md saveQueue and applies last-write-wins ordering", async () => {
+    vi.useFakeTimers();
+    const root = makeRoot();
+
+    let rejectFirstTheme!: (err: unknown) => void;
+    const updateTheme = vi
+      .fn<(theme: string) => Promise<string>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectFirstTheme = rej;
+          })
+      )
+      .mockRejectedValueOnce({ code: "CONFIG_WRITE_FAILED", message: "配置只读" })
+      .mockResolvedValueOnce("obsidian");
+
+    const saveDocument = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "DIR_NOT_WRITABLE", message: "目录只读" })
+      .mockResolvedValueOnce({
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+        mtime_ms: 2000,
+      });
+
+    const client = makeClient({ updateTheme, saveDocument });
+    const runtime = await bootstrapWorkspace(root, client);
+    const savePill = root.querySelector<HTMLElement>("#savePill")!;
+    const saveText = root.querySelector<HTMLElement>("#saveText")!;
+    const topBtn = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
+
+    // Trigger rapid theme switches: graphite (in-flight, fails slowly) -> paper (fails)
+    topBtn.click();
+    root.querySelector<HTMLButtonElement>('.theme-option[data-theme-id="graphite"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    topBtn.click();
+    root.querySelector<HTMLButtonElement>('.theme-option[data-theme-id="paper"]')!.click();
+
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    rejectFirstTheme({ code: "CONFIG_WRITE_FAILED", message: "stale failure" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Latest write (paper) failed -> shows theme save failure, keeps paper active
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    expect(savePill.classList.contains("failed")).toBe(true);
+    expect(saveText.textContent).toBe("保存失败：主题配置未落盘");
+
+    // Now fail .md save -> .md failure takes precedence on #savePill
+    runtime.editor!.setValue("# Doc");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveText.textContent).toBe("保存失败：请检查存储路径");
+
+    // Succeed theme write while .md is still failed -> must NOT clear .md failure
+    topBtn.click();
+    root.querySelector<HTMLButtonElement>('.theme-option[data-theme-id="obsidian"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.documentElement.dataset.theme).toBe("obsidian");
+    expect(savePill.classList.contains("failed")).toBe(true);
+    expect(saveText.textContent).toBe("保存失败：请检查存储路径");
+
+    // Recover .md save -> clears badge since themeSaveFailed was already cleared
+    await runtime.saveQueue!.flush();
+    expect(savePill.classList.contains("failed")).toBe(false);
+    expect(saveText.textContent).toBe("已自动保存");
 
     runtime.destroy();
   });

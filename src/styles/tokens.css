@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme="obsidian"] {
   --mc-bg-canvas: #0D1017;
   --mc-bg-elevated: #131722;
   --mc-bg-preview: #0F131C;
@@ -18,6 +19,59 @@
   --mc-status-danger: #F87171;
   --mc-syntax-heading: #7DD3FC;
   --mc-syntax-code: #A5F3FC;
+  --mc-syntax-link: #60A5FA;
+  --mc-syntax-quote: #94A3B8;
+}
+
+[data-theme="graphite"] {
+  --mc-bg-canvas: #141416;
+  --mc-bg-elevated: #1C1C21;
+  --mc-bg-preview: #17171A;
+  --mc-bg-hover: #26262E;
+  --mc-bg-code: #202026;
+  --mc-bg-scrim: rgba(10, 10, 12, 0.72);
+  --mc-fg-primary: #ECECF1;
+  --mc-fg-muted: #9898A6;
+  --mc-fg-subtle: #5E5E6E;
+  --mc-fg-on-accent: #0F0D18;
+  --mc-accent: #A78BFA;
+  --mc-accent-tint: #28223D;
+  --mc-border-hairline: #27272E;
+  --mc-border-strong: #3A3A46;
+  --mc-status-success: #34D399;
+  --mc-status-warn: #FBBF24;
+  --mc-status-danger: #F87171;
+  --mc-syntax-heading: #C4B5FD;
+  --mc-syntax-code: #DDD6FE;
+  --mc-syntax-link: #93C5FD;
+  --mc-syntax-quote: #A1A1AA;
+}
+
+[data-theme="paper"] {
+  --mc-bg-canvas: #F8FAFC;
+  --mc-bg-elevated: #F1F5F9;
+  --mc-bg-preview: #FFFFFF;
+  --mc-bg-hover: #E2E8F0;
+  --mc-bg-code: #F1F5F9;
+  --mc-bg-scrim: rgba(15, 23, 42, 0.35);
+  --mc-fg-primary: #0F172A;
+  --mc-fg-muted: #475569;
+  --mc-fg-subtle: #94A3B8;
+  --mc-fg-on-accent: #FFFFFF;
+  --mc-accent: #0284C7;
+  --mc-accent-tint: #E0F2FE;
+  --mc-border-hairline: #E2E8F0;
+  --mc-border-strong: #CBD5E1;
+  --mc-status-success: #059669;
+  --mc-status-warn: #D97706;
+  --mc-status-danger: #DC2626;
+  --mc-syntax-heading: #0369A1;
+  --mc-syntax-code: #0F766E;
+  --mc-syntax-link: #2563EB;
+  --mc-syntax-quote: #64748B;
+}
+
+:root {
   --mc-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
   --mc-font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
   --mc-font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;

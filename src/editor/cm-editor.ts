@@ -9,7 +9,8 @@ import {
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 
 export interface MarkdownEditorOptions {
   initialDoc?: string;
@@ -26,54 +27,63 @@ export interface MarkdownEditorController {
   destroy(): void;
 }
 
-const obsidianEditorTheme = EditorView.theme(
-  {
-    "&": {
-      height: "100%",
-      backgroundColor: "var(--mc-bg-canvas)",
-      color: "var(--mc-fg-primary)",
-      fontFamily: "var(--mc-font-mono)",
-      fontSize: "13.5px",
-      lineHeight: "1.7",
-    },
-    ".cm-scroller": {
-      overflow: "auto",
-      fontFamily: "var(--mc-font-mono)",
-      lineHeight: "1.7",
-      padding: "20px 0",
-    },
-    ".cm-content": {
-      padding: "0 20px 0 8px",
-      caretColor: "var(--mc-accent)",
-    },
-    ".cm-gutters": {
-      backgroundColor: "var(--mc-bg-canvas)",
-      color: "var(--mc-fg-subtle)",
-      borderRight: "none",
-      paddingLeft: "12px",
-      paddingRight: "8px",
-      userSelect: "none",
-    },
-    ".cm-activeLineGutter": {
-      backgroundColor: "transparent",
-      color: "var(--mc-fg-muted)",
-    },
-    ".cm-activeLine": {
-      backgroundColor: "color-mix(in srgb, var(--mc-bg-hover) 45%, transparent)",
-    },
-    ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--mc-accent)",
-      borderLeftWidth: "2px",
-    },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-      backgroundColor: "var(--mc-accent-tint)",
-    },
-    ".cm-placeholder": {
-      color: "var(--mc-fg-subtle)",
-    },
+const mcEditorTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    backgroundColor: "var(--mc-bg-canvas)",
+    color: "var(--mc-fg-primary)",
+    fontFamily: "var(--mc-font-mono)",
+    fontSize: "13.5px",
+    lineHeight: "1.7",
   },
-  { dark: true }
-);
+  ".cm-scroller": {
+    overflow: "auto",
+    fontFamily: "var(--mc-font-mono)",
+    lineHeight: "1.7",
+    padding: "20px 0",
+  },
+  ".cm-content": {
+    padding: "0 20px 0 8px",
+    caretColor: "var(--mc-accent)",
+  },
+  ".cm-gutters": {
+    backgroundColor: "var(--mc-bg-canvas)",
+    color: "var(--mc-fg-subtle)",
+    borderRight: "none",
+    paddingLeft: "12px",
+    paddingRight: "8px",
+    userSelect: "none",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "transparent",
+    color: "var(--mc-fg-muted)",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "color-mix(in srgb, var(--mc-bg-hover) 45%, transparent)",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--mc-accent)",
+    borderLeftWidth: "2px",
+  },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
+    backgroundColor: "var(--mc-accent-tint)",
+  },
+  ".cm-placeholder": {
+    color: "var(--mc-fg-subtle)",
+  },
+});
+
+const mcHighlightStyle = HighlightStyle.define([
+  { tag: [tags.heading, tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], color: "var(--mc-syntax-heading)", fontWeight: "600" },
+  { tag: [tags.monospace, tags.processingInstruction], color: "var(--mc-syntax-code)" },
+  { tag: [tags.link, tags.url], color: "var(--mc-syntax-link)", textDecoration: "underline" },
+  { tag: tags.quote, color: "var(--mc-syntax-quote)" },
+  { tag: tags.strong, fontWeight: "700", color: "var(--mc-fg-primary)" },
+  { tag: tags.emphasis, fontStyle: "italic", color: "var(--mc-fg-primary)" },
+  { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--mc-fg-muted)" },
+  { tag: [tags.meta, tags.punctuation, tags.contentSeparator], color: "var(--mc-fg-muted)" },
+  { tag: [tags.list, tags.atom, tags.bool], color: "var(--mc-accent)" },
+]);
 
 export function createMarkdownEditor(
   container: HTMLElement,
@@ -87,9 +97,9 @@ export function createMarkdownEditor(
     highlightActiveLine(),
     history(),
     markdown(),
-    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    syntaxHighlighting(mcHighlightStyle),
     EditorView.lineWrapping,
-    obsidianEditorTheme,
+    mcEditorTheme,
     placeholder(options.placeholderText ?? "开始写作…"),
     keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
     EditorView.updateListener.of((update) => {

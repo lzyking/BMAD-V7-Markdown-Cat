@@ -9,8 +9,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::config::{
     allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
     list_documents_in, read_config_file, read_document_in, resolve_home_dir, save_document_in,
-    update_split_ratio_at, validate_and_save_storage_dir_at, DocumentContent, DocumentListItem,
-    DocumentTarget, SaveResult, StorageConfig, WorkspaceInitPayload,
+    update_split_ratio_at, update_theme_at, validate_and_save_storage_dir_at, DocumentContent,
+    DocumentListItem, DocumentTarget, SaveResult, StorageConfig, WorkspaceInitPayload,
 };
 use crate::error::{AppError, ErrorCode};
 
@@ -95,6 +95,13 @@ pub fn update_split_ratio(ratio: f64) -> Result<f64, AppError> {
     let home_dir = resolve_home_dir()?;
     let config_path = default_config_path(&home_dir);
     update_split_ratio_at(&config_path, ratio)
+}
+
+#[tauri::command]
+pub fn update_theme(theme: String) -> Result<String, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    update_theme_at(&config_path, &theme)
 }
 
 #[tauri::command]

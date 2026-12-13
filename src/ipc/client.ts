@@ -20,6 +20,7 @@ export interface StorageConfig {
   version: number;
   storage_dir: string;
   split_ratio: number;
+  theme?: string;
   [key: string]: unknown;
 }
 
@@ -58,6 +59,7 @@ export interface HostIpcClient {
   validateAndSaveStorageDir(path: string): Promise<StorageConfig>;
   pickStorageDir(): Promise<string | null>;
   updateSplitRatio(ratio: number): Promise<number>;
+  updateTheme(theme: string): Promise<string>;
   allocateBlankFilename(): Promise<DocumentTarget>;
   saveDocument(path: string, content: string, isFirstWrite: boolean): Promise<SaveResult>;
   listDocuments(): Promise<DocumentListItem[]>;
@@ -98,6 +100,9 @@ export const ipcClient: HostIpcClient = {
   },
   updateSplitRatio(ratio: number) {
     return invoke<number>("update_split_ratio", { ratio });
+  },
+  updateTheme(theme: string) {
+    return invoke<string>("update_theme", { theme });
   },
   allocateBlankFilename() {
     return invoke<DocumentTarget>("allocate_blank_filename");

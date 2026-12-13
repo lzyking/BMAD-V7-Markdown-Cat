@@ -19,6 +19,7 @@ pub const MIN_SPLIT_RATIO: f64 = 0.25;
 pub const MAX_SPLIT_RATIO: f64 = 0.75;
 pub const DEFAULT_SPLIT_RATIO: f64 = 0.5;
 pub const CONFIG_VERSION: u32 = 1;
+pub const DEFAULT_THEME: &str = "obsidian";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StorageConfig {
@@ -342,6 +343,33 @@ pub fn update_split_ratio_at(config_path: &Path, ratio: f64) -> Result<f64, AppE
     cfg.split_ratio = clamped;
     write_config_atomic(config_path, &cfg)?;
     Ok(clamped)
+}
+
+pub fn normalize_theme_id(theme: &str) -> &'static str {
+    match theme {
+        "obsidian" => "obsidian",
+        "graphite" => "graphite",
+        "paper" => "paper",
+        _ => DEFAULT_THEME,
+    }
+}
+
+pub fn update_theme_at(config_path: &Path, theme: &str) -> Result<String, AppError> {
+    let normalized = normalize_theme_id(theme).to_string();
+    let _guard = CONFIG_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+
+    let mut cfg = read_config_file(config_path)?.ok_or_else(|| {
+        AppError::new(
+            ErrorCode::CONFIG_READ_FAILED,
+            "尚未配置有效的文档存储文件夹",
+        )
+    })?;
+    cfg.extra.insert(
+        "theme".to_string(),
+        serde_json::Value::String(normalized.clone()),
+    );
+    write_config_atomic(config_path, &cfg)?;
+    Ok(normalized)
 }
 
 fn map_write_err(err: std::io::Error, path: &Path) -> AppError {
@@ -1220,5 +1248,59 @@ mod tests {
                 ErrorCode::INVALID_PATH
             );
         }
+    }
+
+    #[test]
+    fn update_theme_at_persists_top_level_theme_and_preserves_fields() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        let cfg_path = default_config_path(home);
+        let notes_dir = home.join("Notes");
+        fs::create_dir_all(&notes_dir).unwrap();
+
+        let mut extra = BTreeMap::new();
+        extra.insert(
+            "future_key".to_string(),
+            serde_json::Value::String("keep_me".to_string()),
+        );
+        let cfg = StorageConfig {
+            version: 1,
+            storage_dir: notes_dir.to_string_lossy().into_owned(),
+            split_ratio: 0.65,
+            extra,
+        };
+        write_config_atomic(&cfg_path, &cfg).unwrap();
+
+        assert_eq!(update_theme_at(&cfg_path, "paper").unwrap(), "paper");
+        let raw = fs::read_to_string(&cfg_path).unwrap();
+        let val: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(val["theme"], "paper");
+        assert_eq!(val["version"], 1);
+        assert_eq!(val["split_ratio"], 0.65);
+        assert_eq!(val["future_key"], "keep_me");
+
+        assert_eq!(update_theme_at(&cfg_path, "Paper").unwrap(), "obsidian");
+        assert_eq!(update_theme_at(&cfg_path, "graphite").unwrap(), "graphite");
+        let reloaded = read_config_file(&cfg_path).unwrap().unwrap();
+        assert_eq!(
+            reloaded.extra.get("theme").and_then(|v| v.as_str()),
+            Some("graphite")
+        );
+        assert_eq!(
+            reloaded.extra.get("future_key").and_then(|v| v.as_str()),
+            Some("keep_me")
+        );
+    }
+
+    #[test]
+    fn update_theme_at_does_not_overwrite_corrupted_or_missing_config() {
+        let tmp = TempDir::new().unwrap();
+        let cfg_path = default_config_path(tmp.path());
+        fs::create_dir_all(cfg_path.parent().unwrap()).unwrap();
+        fs::write(&cfg_path, "{ invalid json").unwrap();
+
+        let err = update_theme_at(&cfg_path, "paper").unwrap_err();
+        assert_eq!(err.code, ErrorCode::CONFIG_READ_FAILED);
+        assert_eq!(fs::read_to_string(&cfg_path).unwrap(), "{ invalid json");
     }
 }

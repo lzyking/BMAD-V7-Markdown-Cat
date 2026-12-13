@@ -3,16 +3,26 @@ import "./styles/workspace.css";
 
 import { createHistoryModal } from "./components/history-modal";
 import { createPathModal } from "./components/path-modal";
+import { createThemePopover } from "./components/theme-popover";
 import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
   formatErrorMessage,
   ipcClient,
   type HostIpcClient,
   type StorageConfig,
+  type WorkspaceInitPayload,
 } from "./ipc/client";
 import { createMarkdownPreview, type MarkdownPreviewController } from "./preview/markdown-preview";
 import { createSaveQueue, type SaveQueueController, type SaveStatusSnapshot } from "./workspace/save-queue";
 import { createSplitResizer, type SplitResizerController } from "./workspace/split-resizer";
+import { createSyncScrollController, type SyncScrollController } from "./workspace/sync-scroll";
+import {
+  applyThemeToDocument,
+  getThemePreset,
+  normalizeThemeId,
+  type ThemeId,
+} from "./workspace/theme-manager";
+import { countWordsAndChars, formatWordCount } from "./workspace/word-count";
 
 export interface CloseRequestEvent {
   preventDefault(): void;
@@ -30,6 +40,7 @@ export interface WorkspaceRuntime {
   preview: MarkdownPreviewController | null;
   resizer: SplitResizerController | null;
   saveQueue: SaveQueueController | null;
+  syncScroll: SyncScrollController | null;
   handleCloseRequested: (event: CloseRequestEvent) => Promise<void>;
   destroy(): void;
 }
@@ -50,6 +61,10 @@ function renderShell(root: HTMLElement): void {
           <button type="button" class="menu-btn" id="newBtn" title="Cmd/Ctrl+N" disabled>＋ 新建</button>
           <button type="button" class="menu-btn" id="historyBtn" title="Cmd/Ctrl+O" disabled>打开历史</button>
           <button type="button" class="menu-btn" id="pathBtn" title="Cmd/Ctrl+," disabled>存储路径</button>
+          <button type="button" class="menu-btn theme-trigger" id="topThemeBtn" title="切换主题" aria-haspopup="listbox" disabled>
+            <span class="theme-swatch"></span>
+            <span>主题</span>
+          </button>
           <span class="save-pill" id="savePill">
             <span class="save-dot blocked" id="saveDot"></span>
             <span id="saveText">等待配置存储路径</span>
@@ -66,10 +81,21 @@ function renderShell(root: HTMLElement): void {
       <footer class="statusbar">
         <div class="status-group">
           <span class="status-path" id="statusStorageDir">存储路径: 未配置</span>
+          <span class="status-sep"></span>
           <span>分屏: <strong id="splitRatio">50% / 50%</strong></span>
         </div>
-        <div class="status-group">
-          <span>Obsidian Studio</span>
+        <div class="status-group status-group-controls">
+          <span class="status-word-count" id="wordCountLabel">0 字 · 0 字符</span>
+          <span class="status-sep"></span>
+          <button type="button" class="status-btn active" id="syncScrollBtn" aria-pressed="true" disabled>
+            <span id="syncLabel">同步滚动: 开</span>
+          </button>
+          <span class="status-sep"></span>
+          <button type="button" class="status-btn" id="themeBtn" aria-haspopup="listbox" disabled>
+            <span class="theme-swatch"></span>
+            <span id="themeNameLabel">Obsidian Studio</span>
+            <span>▾</span>
+          </button>
         </div>
       </footer>
     </div>
@@ -125,6 +151,17 @@ export async function bootstrapWorkspace(
     : clientOrOptions;
   const client = options.client ?? ipcClient;
 
+  let initPayload: WorkspaceInitPayload | null = null;
+  let initError: unknown = null;
+  try {
+    initPayload = await client.initWorkspace();
+  } catch (err) {
+    initError = err;
+  }
+
+  const initialTheme = normalizeThemeId(initPayload?.config?.theme);
+  applyThemeToDocument(initialTheme);
+
   renderShell(root);
 
   const appShell = root.querySelector<HTMLElement>("#appShell")!;
@@ -132,6 +169,7 @@ export async function bootstrapWorkspace(
   const newBtnEl = root.querySelector<HTMLButtonElement>("#newBtn")!;
   const historyBtnEl = root.querySelector<HTMLButtonElement>("#historyBtn")!;
   const pathBtnEl = root.querySelector<HTMLButtonElement>("#pathBtn")!;
+  const topThemeBtnEl = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
   const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
   const saveDotEl = root.querySelector<HTMLElement>("#saveDot")!;
   const saveTextEl = root.querySelector<HTMLElement>("#saveText")!;
@@ -141,6 +179,11 @@ export async function bootstrapWorkspace(
   const previewPaneEl = root.querySelector<HTMLElement>("#previewPane")!;
   const statusStorageDirEl = root.querySelector<HTMLElement>("#statusStorageDir")!;
   const splitRatioEl = root.querySelector<HTMLElement>("#splitRatio")!;
+  const wordCountLabelEl = root.querySelector<HTMLElement>("#wordCountLabel")!;
+  const syncScrollBtnEl = root.querySelector<HTMLButtonElement>("#syncScrollBtn")!;
+  const syncLabelEl = root.querySelector<HTMLElement>("#syncLabel")!;
+  const themeBtnEl = root.querySelector<HTMLButtonElement>("#themeBtn")!;
+  const themeNameLabelEl = root.querySelector<HTMLElement>("#themeNameLabel")!;
 
   let unlocked = false;
   let currentStorageDir = "";
@@ -149,53 +192,123 @@ export async function bootstrapWorkspace(
   let closeInProgress = false;
   let switchInProgress = false;
   let pathModalMode: "initial" | "switch" | "recovery" = "initial";
+  let activeTheme: ThemeId = initialTheme;
+  let docSaveSnapshot: SaveStatusSnapshot = {
+    state: "BlankNew",
+    filename: "--",
+    fullPath: "",
+    errorMessage: null,
+  };
+  let themeSaveFailed = false;
+  let themeSaveError: string | null = null;
+  let themeWriteEpoch = 0;
+  let themeWriteChain: Promise<void> = Promise.resolve();
 
   let editor: MarkdownEditorController | null = null;
   let preview: MarkdownPreviewController | null = null;
   let resizer: SplitResizerController | null = null;
   let saveQueue: SaveQueueController | null = null;
+  let syncScroll: SyncScrollController | null = null;
 
-  const updateSavePill = (snapshot: SaveStatusSnapshot) => {
-    docNameEl.textContent = snapshot.filename;
-    lastSaveError = snapshot.errorMessage;
+  const updateWordCount = (content: string) => {
+    wordCountLabelEl.textContent = formatWordCount(countWordsAndChars(content));
+  };
 
-    switch (snapshot.state) {
+  const renderSavePill = () => {
+    if (!unlocked) return;
+
+    if (docSaveSnapshot.state === "SaveFailed") {
+      savePillEl.classList.add("failed");
+      saveDotEl.className = "save-dot failed";
+      saveTextEl.textContent = "保存失败：请检查存储路径";
+      savePillEl.setAttribute("role", "button");
+      savePillEl.setAttribute("tabindex", "0");
+      savePillEl.title = docSaveSnapshot.errorMessage ?? "点击重设存储路径";
+      return;
+    }
+
+    if (themeSaveFailed) {
+      savePillEl.classList.add("failed");
+      saveDotEl.className = "save-dot failed";
+      saveTextEl.textContent = "保存失败：主题配置未落盘";
+      savePillEl.removeAttribute("role");
+      savePillEl.removeAttribute("tabindex");
+      savePillEl.title = themeSaveError ?? "主题配置写入失败";
+      return;
+    }
+
+    savePillEl.classList.remove("failed");
+    savePillEl.removeAttribute("role");
+    savePillEl.removeAttribute("tabindex");
+    savePillEl.title = "";
+
+    switch (docSaveSnapshot.state) {
       case "BlankNew":
-        savePillEl.classList.remove("failed");
         saveDotEl.className = "save-dot";
         saveTextEl.textContent = "已就绪";
-        savePillEl.removeAttribute("role");
-        savePillEl.removeAttribute("tabindex");
-        savePillEl.title = "";
         break;
       case "Dirty":
       case "Saving":
       case "Flushing":
-        savePillEl.classList.remove("failed");
         saveDotEl.className = "save-dot saving";
         saveTextEl.textContent = "保存中…";
-        savePillEl.removeAttribute("role");
-        savePillEl.removeAttribute("tabindex");
-        savePillEl.title = "";
         break;
       case "Saved":
-        savePillEl.classList.remove("failed");
         saveDotEl.className = "save-dot";
         saveTextEl.textContent = "已自动保存";
-        savePillEl.removeAttribute("role");
-        savePillEl.removeAttribute("tabindex");
-        savePillEl.title = "";
-        break;
-      case "SaveFailed":
-        savePillEl.classList.add("failed");
-        saveDotEl.className = "save-dot failed";
-        saveTextEl.textContent = "保存失败：请检查存储路径";
-        savePillEl.setAttribute("role", "button");
-        savePillEl.setAttribute("tabindex", "0");
-        savePillEl.title = snapshot.errorMessage ?? "点击重设存储路径";
         break;
     }
   };
+
+  const updateSavePill = (snapshot: SaveStatusSnapshot) => {
+    docNameEl.textContent = snapshot.filename;
+    lastSaveError = snapshot.errorMessage;
+    docSaveSnapshot = snapshot;
+    renderSavePill();
+  };
+
+  const persistTheme = (themeId: ThemeId) => {
+    themeWriteEpoch += 1;
+    const myEpoch = themeWriteEpoch;
+    themeWriteChain = themeWriteChain
+      .then(async () => {
+        if (myEpoch !== themeWriteEpoch) return;
+        await client.updateTheme(themeId);
+        if (myEpoch === themeWriteEpoch) {
+          themeSaveFailed = false;
+          themeSaveError = null;
+          renderSavePill();
+        }
+      })
+      .catch((err) => {
+        if (myEpoch === themeWriteEpoch) {
+          themeSaveFailed = true;
+          themeSaveError = formatErrorMessage(err);
+          renderSavePill();
+        }
+      });
+  };
+
+  const themePopover = createThemePopover(appShell, {
+    initialTheme: activeTheme,
+    triggers: [topThemeBtnEl, themeBtnEl],
+    onSelect: (nextTheme) => {
+      if (nextTheme === activeTheme) {
+        return;
+      }
+      applyThemeUi(nextTheme);
+      persistTheme(nextTheme);
+    },
+  });
+
+  function applyThemeUi(themeId: ThemeId) {
+    activeTheme = themeId;
+    applyThemeToDocument(themeId);
+    themeNameLabelEl.textContent = getThemePreset(themeId).name;
+    themePopover.setSelectedTheme(themeId);
+  }
+
+  applyThemeUi(initialTheme);
 
   const applyStorageConfig = (config: StorageConfig) => {
     currentStorageDir = config.storage_dir;
@@ -220,7 +333,18 @@ export async function bootstrapWorkspace(
       initialDoc: "",
       onChange: (content) => {
         preview?.scheduleRender(content);
+        updateWordCount(content);
         saveQueue?.onEdit(content);
+      },
+    });
+    syncScroll = createSyncScrollController({
+      editorScroller: editor.view.scrollDOM,
+      previewScroller: previewPaneEl,
+      initialEnabled: true,
+      onEnabledChange: (enabled) => {
+        syncScrollBtnEl.classList.toggle("active", enabled);
+        syncScrollBtnEl.setAttribute("aria-pressed", String(enabled));
+        syncLabelEl.textContent = `同步滚动: ${enabled ? "开" : "关"}`;
       },
     });
     resizer = createSplitResizer({
@@ -236,8 +360,17 @@ export async function bootstrapWorkspace(
     newBtnEl.disabled = false;
     historyBtnEl.disabled = false;
     pathBtnEl.disabled = false;
-    saveDotEl.className = "save-dot";
-    saveTextEl.textContent = "已就绪";
+    topThemeBtnEl.disabled = false;
+    syncScrollBtnEl.disabled = false;
+    themeBtnEl.disabled = false;
+    updateWordCount("");
+    docSaveSnapshot = {
+      state: "BlankNew",
+      filename: target.filename,
+      fullPath: target.full_path,
+      errorMessage: null,
+    };
+    renderSavePill();
     editor.focus();
   };
 
@@ -247,6 +380,8 @@ export async function bootstrapWorkspace(
     saveQueue.resetDocument(target.full_path);
     editor.resetValue("");
     preview.renderNow("");
+    updateWordCount("");
+    syncScroll?.reset();
     editor.focus();
   };
 
@@ -301,6 +436,8 @@ export async function bootstrapWorkspace(
         saveQueue.loadExistingDocument(doc.full_path, doc.content);
         editor.resetValue(doc.content);
         preview.renderNow(doc.content);
+        updateWordCount(doc.content);
+        syncScroll?.reset();
       } finally {
         switchInProgress = false;
       }
@@ -390,6 +527,18 @@ export async function bootstrapWorkspace(
   });
   pathBtnEl.addEventListener("click", () => {
     void handleOpenPathSwitch();
+  });
+  topThemeBtnEl.addEventListener("click", () => {
+    if (!unlocked) return;
+    themePopover.toggle("top", topThemeBtnEl);
+  });
+  themeBtnEl.addEventListener("click", () => {
+    if (!unlocked) return;
+    themePopover.toggle("bottom", themeBtnEl);
+  });
+  syncScrollBtnEl.addEventListener("click", () => {
+    if (!unlocked) return;
+    syncScroll?.toggle();
   });
 
   const handleGlobalKeyDown = (event: KeyboardEvent) => {
@@ -487,15 +636,18 @@ export async function bootstrapWorkspace(
   }
 
   try {
-    const payload = await client.initWorkspace();
-    if (payload.is_dir_valid && payload.config) {
-      await unlockWorkspace(payload.config);
+    if (initError) {
+      throw initError;
+    }
+    if (initPayload?.is_dir_valid && initPayload.config) {
+      await unlockWorkspace(initPayload.config);
     } else {
       const fallbackPath =
-        payload.config?.storage_dir && payload.validation_error?.code !== "CONFIG_READ_FAILED"
-          ? payload.config.storage_dir
-          : payload.default_dir;
-      modal.open(fallbackPath, payload.validation_error?.message ?? null, {
+        initPayload?.config?.storage_dir &&
+        initPayload.validation_error?.code !== "CONFIG_READ_FAILED"
+          ? initPayload.config.storage_dir
+          : initPayload?.default_dir ?? "~/Documents/MarkdownCat";
+      modal.open(fallbackPath, initPayload?.validation_error?.message ?? null, {
         cancellable: false,
       });
     }
@@ -514,12 +666,15 @@ export async function bootstrapWorkspace(
     preview,
     resizer,
     saveQueue,
+    syncScroll,
     handleCloseRequested,
     destroy: () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("beforeunload", handleBeforeUnload);
         window.removeEventListener("keydown", handleGlobalKeyDown);
       }
+      syncScroll?.destroy();
+      themePopover.destroy();
       editor?.destroy();
       preview?.destroy();
       resizer?.destroy();
