@@ -1610,4 +1610,102 @@ describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OK
 
     runtime.destroy();
   });
+
+  it("closes slash popover via footer/outside click, scroll out of view, resize, and enforces themePopover/modal mutual exclusion (AI-E2-01, AI-E2-03)", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+    const runtime = await bootstrapWorkspace(root, client);
+    const view = runtime.editor!.view;
+    const slashPopover = root.querySelector<HTMLElement>("#slashPopover")!;
+    const themePopover = root.querySelector<HTMLElement>("#themePopover")!;
+    const topThemeBtn = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
+
+    // 1. Close via #slashCloseFooter click preserving raw text
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/to" },
+      selection: { anchor: 3 },
+      userEvent: "input.type",
+    });
+    expect(slashPopover.classList.contains("open")).toBe(true);
+    root.querySelector<HTMLElement>("#slashCloseFooter")!.click();
+    expect(slashPopover.classList.contains("open")).toBe(false);
+    expect(runtime.editor!.getValue()).toBe("/to");
+
+    // 2. Close via outside mousedown
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/" },
+      selection: { anchor: 1 },
+      userEvent: "input.type",
+    });
+    expect(slashPopover.classList.contains("open")).toBe(true);
+    root.querySelector<HTMLElement>("#previewPane")!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true })
+    );
+    expect(slashPopover.classList.contains("open")).toBe(false);
+
+    // 3. Scroll out of view closes slashPopover; window resize repositions
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/" },
+      selection: { anchor: 1 },
+      userEvent: "input.type",
+    });
+    expect(slashPopover.classList.contains("open")).toBe(true);
+    const coordsSpy = vi.spyOn(view, "coordsAtPos").mockReturnValue({
+      top: 120,
+      bottom: 140,
+      left: 40,
+      right: 50,
+    });
+    const scrollerSpy = vi.spyOn(view.scrollDOM, "getBoundingClientRect").mockReturnValue({
+      top: 40,
+      bottom: 500,
+      left: 0,
+      right: 500,
+      width: 500,
+      height: 460,
+      x: 0,
+      y: 40,
+      toJSON: () => ({}),
+    });
+    window.dispatchEvent(new Event("resize"));
+    expect(slashPopover.classList.contains("open")).toBe(true);
+    expect(slashPopover.style.top).toBe("144px");
+
+    coordsSpy.mockReturnValue({ top: 10, bottom: 25, left: 40, right: 50 });
+    view.scrollDOM.dispatchEvent(new Event("scroll"));
+    expect(slashPopover.classList.contains("open")).toBe(false);
+    coordsSpy.mockRestore();
+    scrollerSpy.mockRestore();
+
+    // 4. themePopover closes when historyModal opens via Cmd+O, and topThemeBtn is blocked while modal is open
+    topThemeBtn.click();
+    expect(themePopover.classList.contains("open")).toBe(true);
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true, cancelable: true })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(themePopover.classList.contains("open")).toBe(false);
+    expect(root.querySelector<HTMLElement>("#historyScrim")?.classList.contains("open")).toBe(true);
+
+    topThemeBtn.click();
+    expect(themePopover.classList.contains("open")).toBe(false);
+
+    // Close history modal, then verify theme switch completes within 30 ms (OKR-4)
+    root.querySelector<HTMLElement>("#historyScrim")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    );
+    expect(root.querySelector<HTMLElement>("#historyScrim")?.classList.contains("open")).toBe(false);
+    topThemeBtn.click();
+    expect(themePopover.classList.contains("open")).toBe(true);
+    const startTheme = performance.now();
+    themePopover.querySelector<HTMLButtonElement>('[data-theme-id="paper"]')!.click();
+    const themeElapsed = performance.now() - startTheme;
+    expect(document.documentElement.dataset.theme).toBe("paper");
+    expect(themeElapsed).toBeLessThanOrEqual(30);
+
+    runtime.destroy();
+  });
 });

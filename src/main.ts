@@ -589,9 +589,14 @@ export async function bootstrapWorkspace(
     editor.focus();
   };
 
+  function closeFloatingPopovers(slashOpts?: { lockDismissed?: boolean; resetState?: boolean }) {
+    closeSlashPopover(slashOpts);
+    themePopover.close(false);
+  }
+
   const resetToBlankNew = async (preallocated?: Awaited<ReturnType<HostIpcClient["allocateBlankFilename"]>>) => {
     if (!saveQueue || !editor || !preview) return;
-    closeSlashPopover({ resetState: true });
+    closeFloatingPopovers({ resetState: true });
     const target = preallocated ?? (await client.allocateBlankFilename());
     saveQueue.resetDocument(target.full_path);
     editor.resetValue("");
@@ -649,7 +654,7 @@ export async function bootstrapWorkspace(
           throw new Error(lastSaveError ?? "当前文档保存失败，无法切换");
         }
         const doc = await client.readDocument(item.full_path);
-        closeSlashPopover({ resetState: true });
+        closeFloatingPopovers({ resetState: true });
         saveQueue.loadExistingDocument(doc.full_path, doc.content);
         editor.resetValue(doc.content);
         preview.renderNow(doc.content);
@@ -666,7 +671,7 @@ export async function bootstrapWorkspace(
 
   const openRecoveryModal = () => {
     if (!unlocked || saveQueue?.getState() !== "SaveFailed") return;
-    closeSlashPopover();
+    closeFloatingPopovers();
     pathModalMode = "recovery";
     modal.open(currentStorageDir, lastSaveError, {
       cancellable: true,
@@ -704,7 +709,7 @@ export async function bootstrapWorkspace(
 
   const handleOpenHistory = async () => {
     if (!canRunTopbarAction()) return;
-    closeSlashPopover();
+    closeFloatingPopovers();
     await historyModal.open();
   };
 
@@ -728,7 +733,7 @@ export async function bootstrapWorkspace(
       return;
     }
 
-    closeSlashPopover();
+    closeFloatingPopovers();
     pathModalMode = "switch";
     modal.open(currentStorageDir, null, {
       cancellable: true,
@@ -749,12 +754,12 @@ export async function bootstrapWorkspace(
     void handleOpenPathSwitch();
   });
   topThemeBtnEl.addEventListener("click", () => {
-    if (!unlocked) return;
+    if (!canRunTopbarAction()) return;
     closeSlashPopover();
     themePopover.toggle("top", topThemeBtnEl);
   });
   themeBtnEl.addEventListener("click", () => {
-    if (!unlocked) return;
+    if (!canRunTopbarAction()) return;
     closeSlashPopover();
     themePopover.toggle("bottom", themeBtnEl);
   });
@@ -778,6 +783,7 @@ export async function bootstrapWorkspace(
     const key = event.key.toLowerCase();
     if (key === "n") {
       event.preventDefault();
+      themePopover.close(false);
       void handleNewDocument();
     } else if (key === "o") {
       event.preventDefault();

@@ -3,7 +3,7 @@ title: 'Antigravity 多主题切换、状态栏基线与双栏同步滚动'
 type: feature
 ticket: '1'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'ab6d934b0665a7531da05a7205c58314f81cfa64'
 route: full
 route_source: auto

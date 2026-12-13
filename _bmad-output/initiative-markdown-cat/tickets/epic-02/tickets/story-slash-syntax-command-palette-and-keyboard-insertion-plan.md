@@ -3,7 +3,7 @@ title: '/ 快捷语法命令面板与键盘插入'
 type: feature
 ticket: '2'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'f260fd53a3cffb1a32d4df6faa20e11c85048722'
 route: full
 route_source: auto

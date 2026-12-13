@@ -170,7 +170,7 @@ export function createThemePopover(
   };
 
   const handleDocumentKeyDown = (event: KeyboardEvent) => {
-    if (!open) return;
+    if (!open || event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape" && !popover.contains(event.target as Node | null)) {
       event.preventDefault();
       close(true);
