@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="antigravity-light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Cat — 零痕迹便携哲学 · 脑暴全记录</title>
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      /* Antigravity Light (Default) */
+      --bg-canvas: #f4f6fa;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f8fafd;
+      --bg-muted: #eef2f8;
+      --bg-code: #f1f5f9;
+      --border-subtle: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.10);
+      --accent-border: rgba(79, 70, 229, 0.28);
+      --user-bg: rgba(14, 165, 233, 0.10);
+      --user-fg: #0369a1;
+      --user-border: rgba(14, 165, 233, 0.28);
+      --coach-bg: rgba(139, 92, 246, 0.10);
+      --coach-fg: #6d28d9;
+      --coach-border: rgba(139, 92, 246, 0.28);
+      --must-fg: #047857;
+      --must-bg: rgba(16, 185, 129, 0.11);
+      --should-fg: #1d4ed8;
+      --should-bg: rgba(59, 130, 246, 0.11);
+      --could-fg: #b45309;
+      --could-bg: rgba(245, 158, 11, 0.12);
+      --wont-fg: #64748b;
+      --wont-bg: rgba(100, 116, 139, 0.12);
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 30px -10px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 24px 48px -16px rgba(15, 23, 42, 0.16);
+      --climax-bg: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #172554 100%);
+      --climax-text: #f8fafc;
+      --climax-muted: #cbd5e1;
+    }
+
+    [data-theme="antigravity-dark"] {
+      --bg-canvas: #090d16;
+      --bg-surface: #111827;
+      --bg-elevated: #172033;
+      --bg-muted: #1e293b;
+      --bg-code: #0d1320;
+      --border-subtle: rgba(148, 163, 184, 0.12);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #818cf8;
+      --accent-soft: rgba(129, 140, 248, 0.15);
+      --accent-border: rgba(129, 140, 248, 0.36);
+      --user-bg: rgba(56, 189, 248, 0.14);
+      --user-fg: #7dd3fc;
+      --user-border: rgba(56, 189, 248, 0.30);
+      --coach-bg: rgba(167, 139, 250, 0.15);
+      --coach-fg: #c4b5fd;
+      --coach-border: rgba(167, 139, 250, 0.32);
+      --must-fg: #34d399;
+      --must-bg: rgba(52, 211, 153, 0.14);
+      --should-fg: #60a5fa;
+      --should-bg: rgba(96, 165, 250, 0.14);
+      --could-fg: #fbbf24;
+      --could-bg: rgba(251, 191, 36, 0.14);
+      --wont-fg: #94a3b8;
+      --wont-bg: rgba(148, 163, 184, 0.14);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+      --shadow-lg: 0 28px 56px -16px rgba(0, 0, 0, 0.72);
+      --climax-bg: linear-gradient(135deg, #1e1b4b 0%, #0f172a 55%, #0c4a6e 100%);
+      --climax-text: #f8fafc;
+      --climax-muted: #cbd5e1;
+    }
+
+    [data-theme="warm-paper"] {
+      --bg-canvas: #f3efe7;
+      --bg-surface: #fbf9f4;
+      --bg-elevated: #f6f2e9;
+      --bg-muted: #ebe4d6;
+      --bg-code: #efe9dc;
+      --border-subtle: rgba(44, 41, 37, 0.10);
+      --border-strong: rgba(44, 41, 37, 0.20);
+      --text-primary: #2c2925;
+      --text-secondary: #575148;
+      --text-muted: #7a7267;
+      --accent: #c2410c;
+      --accent-soft: rgba(194, 65, 12, 0.10);
+      --accent-border: rgba(194, 65, 12, 0.28);
+      --user-bg: rgba(15, 118, 110, 0.10);
+      --user-fg: #0f766e;
+      --user-border: rgba(15, 118, 110, 0.26);
+      --coach-bg: rgba(180, 83, 9, 0.10);
+      --coach-fg: #b45309;
+      --coach-border: rgba(180, 83, 9, 0.26);
+      --must-fg: #15803d;
+      --must-bg: rgba(21, 128, 61, 0.10);
+      --should-fg: #1d4ed8;
+      --should-bg: rgba(29, 78, 216, 0.10);
+      --could-fg: #b45309;
+      --could-bg: rgba(180, 83, 9, 0.11);
+      --wont-fg: #78716c;
+      --wont-bg: rgba(120, 113, 108, 0.12);
+      --climax-bg: linear-gradient(135deg, #292524 0%, #431407 60%, #1c1917 100%);
+      --climax-text: #fafaf9;
+      --climax-muted: #d6d3d1;
+    }
+
+    [data-theme="nordic-slate"] {
+      --bg-canvas: #e5e9f0;
+      --bg-surface: #eceff4;
+      --bg-elevated: #f3f6fa;
+      --bg-muted: #d8dee9;
+      --bg-code: #dfe5ee;
+      --border-subtle: rgba(46, 52, 64, 0.10);
+      --border-strong: rgba(46, 52, 64, 0.20);
+      --text-primary: #2e3440;
+      --text-secondary: #434c5e;
+      --text-muted: #616e88;
+      --accent: #5e81ac;
+      --accent-soft: rgba(94, 129, 172, 0.14);
+      --accent-border: rgba(94, 129, 172, 0.34);
+      --user-bg: rgba(94, 129, 172, 0.13);
+      --user-fg: #3b5978;
+      --user-border: rgba(94, 129, 172, 0.30);
+      --coach-bg: rgba(180, 142, 173, 0.16);
+      --coach-fg: #7e5177;
+      --coach-border: rgba(180, 142, 173, 0.34);
+      --must-fg: #4b7f52;
+      --must-bg: rgba(163, 190, 140, 0.24);
+      --should-fg: #3b5978;
+      --should-bg: rgba(129, 161, 193, 0.22);
+      --could-fg: #a16e2b;
+      --could-bg: rgba(235, 203, 139, 0.28);
+      --wont-fg: #616e88;
+      --wont-bg: rgba(97, 110, 136, 0.14);
+      --climax-bg: linear-gradient(135deg, #2e3440 0%, #3b4252 60%, #434c5e 100%);
+      --climax-text: #eceff4;
+      --climax-muted: #d8dee9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 52px;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Top Mac/Antigravity Window Menu Bar */
+    .menubar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .menubar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .traffic-lights span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .tl-red { background: #ff5f57; }
+    .tl-yellow { background: #febc2e; }
+    .tl-green { background: #28c840; }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+
+    .cat-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+    }
+
+    .file-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--bg-muted);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 7px;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .nav-links a:hover {
+      background: var(--bg-muted);
+      color: var(--text-primary);
+    }
+
+    .theme-switcher {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-muted);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .theme-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    /* Attribution & Metadata Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .badge-user {
+      background: var(--user-bg);
+      color: var(--user-fg);
+      border: 1px solid var(--user-border);
+    }
+
+    .badge-coach {
+      background: var(--coach-bg);
+      color: var(--coach-fg);
+      border: 1px solid var(--coach-border);
+    }
+
+    .badge-insight {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    /* Section Header */
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .sec-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .sec-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      max-width: 520px;
+    }
+
+    /* HERO: Dual-Pane Interactive Split View */
+    .hero-window {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+
+    .hero-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hero-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .pane-ratio-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--bg-muted);
+      padding: 2px 8px;
+      border-radius: 6px;
+      color: var(--text-secondary);
+    }
+
+    .split-workspace {
+      display: flex;
+      min-height: 430px;
+      position: relative;
+    }
+
+    .pane {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pane-source {
+      width: 46%;
+      min-width: 260px;
+      background: var(--bg-code);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .pane-preview {
+      flex: 1;
+      min-width: 280px;
+      background: var(--bg-surface);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .source-code {
+      padding: 18px 18px 22px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.75;
+      color: var(--text-primary);
+      overflow-x: auto;
+    }
+
+    .md-line {
+      display: flex;
+      gap: 12px;
+    }
+
+    .ln {
+      color: var(--text-muted);
+      opacity: 0.55;
+      user-select: none;
+      min-width: 20px;
+      text-align: right;
+    }
+
+    .tok-meta { color: var(--text-muted); }
+    .tok-h { color: var(--accent); font-weight: 700; }
+    .tok-quote { color: var(--user-fg); }
+    .tok-bullet { color: var(--coach-fg); font-weight: 700; }
+
+    .resizer {
+      width: 10px;
+      cursor: col-resize;
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 0.15s;
+      user-select: none;
+    }
+
+    .resizer:hover,
+    .resizer.dragging {
+      background: var(--accent-soft);
+    }
+
+    .resizer-grip {
+      width: 3px;
+      height: 34px;
+      border-radius: 3px;
+      background: var(--border-strong);
+    }
+
+    .resizer:hover .resizer-grip,
+    .resizer.dragging .resizer-grip {
+      background: var(--accent);
+    }
+
+    .preview-body {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .hero-goal {
+      margin: 0;
+      padding: 12px 14px;
+      border-left: 3px solid var(--accent);
+      background: var(--bg-elevated);
+      border-radius: 0 10px 10px 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .meta-chip {
+      background: var(--bg-muted);
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .direction-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .direction-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 13.5px;
+    }
+
+    /* TECHNIQUE 1: First Principles Thinking (Blueprint / Stripping Layers) */
+    .fp-stage {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow-md);
+      background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .fp-grid {
+      display: grid;
+      grid-template-columns: 1fr 48px 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .fp-column {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .fp-col-label {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .fp-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .fp-card {
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fp-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fp-card-title {
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+
+    .fp-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .stripped-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .stripped-tag {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--bg-muted);
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    /* TECHNIQUE 2: SCAMPER Method (Modular Bento + Interactive / Command) */
+    .scamper-bento {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 14px;
+    }
+
+    .bento-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .bento-card:hover {
+      border-color: var(--accent-border);
+      transform: translateY(-1px);
+    }
+
+    .span-12 { grid-column: span 12; }
+    .span-6 { grid-column: span 6; }
+    .span-4 { grid-column: span 4; }
+    .span-3 { grid-column: span 3; }
+
+    .bento-coach-hero {
+      background: linear-gradient(120deg, var(--coach-bg), var(--bg-surface) 60%);
+      border: 1px solid var(--coach-border);
+    }
+
+    .bento-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bento-title {
+      font-weight: 700;
+      font-size: 15px;
+      margin: 0;
+    }
+
+    .bento-body {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Interactive Slash Command Demo */
+    .slash-demo {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slash-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .slash-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .slash-pill:hover,
+    .slash-pill.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .slash-output {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--bg-code);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* TECHNIQUE 3: Ship in 60 Minutes (Velocity Split) */
+    .ship-board {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+    }
+
+    .ship-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ship-panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .shortcut-item {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px dashed var(--coach-border);
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .shortcut-item strong {
+      color: var(--text-primary);
+    }
+
+    .mvp-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .mvp-box {
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .mvp-box.core {
+      border-color: var(--must-fg);
+      background: var(--must-bg);
+    }
+
+    .mvp-box h4 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mvp-box ol,
+    .mvp-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* CONVERGENCE: MoSCoW Interactive Roadmap */
+    .moscow-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .filter-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .moscow-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .moscow-col {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .moscow-col.dimmed {
+      opacity: 0.32;
+      transform: scale(0.985);
+    }
+
+    .moscow-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .m-must { background: var(--must-bg); color: var(--must-fg); }
+    .m-should { background: var(--should-bg); color: var(--should-fg); }
+    .m-could { background: var(--could-bg); color: var(--could-fg); }
+    .m-wont { background: var(--wont-bg); color: var(--wont-fg); }
+
+    .moscow-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .moscow-list li {
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    /* CLIMAX: 零痕迹便携哲学 */
+    .climax-card {
+      background: var(--climax-bg);
+      color: var(--climax-text);
+      border-radius: 20px;
+      padding: 36px 32px;
+      box-shadow: var(--shadow-lg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .climax-kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #a5b4fc;
+      margin-bottom: 8px;
+    }
+
+    .climax-title {
+      margin: 0 0 12px;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+
+    .climax-lead {
+      margin: 0 0 26px;
+      font-size: 15.5px;
+      color: var(--climax-muted);
+      max-width: 780px;
+    }
+
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .pillar {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .pillar-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #a5b4fc;
+      margin-bottom: 4px;
+    }
+
+    .pillar-name {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .evolution-arc {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .arc-step {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+      color: var(--climax-muted);
+    }
+
+    .arc-step strong {
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    /* Bottom Live Status Bar (Inspired by Markdown Cat's status bar) */
+    .statusbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .statusbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 7px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      display: inline-block;
+      margin-right: 5px;
+    }
+
+    @media (max-width: 960px) {
+      .split-workspace { flex-direction: column; }
+      .pane-source { width: 100% !important; border-right: none; border-bottom: 1px solid var(--border-subtle); }
+      .resizer { display: none; }
+      .fp-grid { grid-template-columns: 1fr; }
+      .fp-arrow { transform: rotate(90deg); padding: 4px 0; }
+      .span-6, .span-4, .span-3 { grid-column: span 12; }
+      .ship-board { grid-template-columns: 1fr; }
+      .mvp-split { grid-template-columns: 1fr; }
+      .moscow-grid { grid-template-columns: repeat(2, 1fr); }
+      .pillars, .evolution-arc { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .moscow-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Mac / Antigravity Top Menu Bar -->
+  <header class="menubar">
+    <div class="menubar-inner">
+      <div class="brand-cluster">
+        <div class="traffic-lights" aria-hidden="true">
+          <span class="tl-red"></span>
+          <span class="tl-yellow"></span>
+          <span class="tl-green"></span>
+        </div>
+        <div class="app-title">
+          <span class="cat-badge" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 10V4l5 4h6l5-4v6a8 8 0 0 1-16 0Z"/>
+              <path d="M9 13h.01M15 13h.01"/>
+            </svg>
+          </span>
+          <span>Markdown Cat</span>
+          <span class="file-pill">ideas.md</span>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="章节导航">
+        <a href="#hero">双栏锚点</a>
+        <a href="#first-principles">第一性原理</a>
+        <a href="#scamper">SCAMPER</a>
+        <a href="#ship-60">60分钟交付</a>
+        <a href="#moscow">MoSCoW</a>
+        <a href="#philosophy">零痕迹哲学</a>
+      </nav>
+
+      <div class="theme-switcher" role="group" aria-label="Antigravity Theme 切换">
+        <button class="theme-btn active" data-theme-set="antigravity-light">Light</button>
+        <button class="theme-btn" data-theme-set="antigravity-dark">Dark</button>
+        <button class="theme-btn" data-theme-set="warm-paper">Paper</button>
+        <button class="theme-btn" data-theme-set="nordic-slate">Nordic</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- HERO: Interactive Dual-Pane Split View -->
+    <section id="hero" aria-label="产品锚点与初始方向">
+      <div class="hero-window">
+        <div class="hero-toolbar">
+          <div class="hero-toolbar-left">
+            <span>左写右看 · 可拖拽双栏工作台</span>
+            <span class="pane-ratio-pill" id="paneRatio">46% | 54%</span>
+          </div>
+          <div>拖动中间分割线体验双栏比例调节 · 2026-12-13T07:43 · Partner Mode</div>
+        </div>
+
+        <div class="split-workspace" id="splitWorkspace">
+          <!-- Left Pane: Raw Markdown Source -->
+          <div class="pane pane-source" id="leftPane">
+            <div class="pane-header">
+              <span>Source · 标准 .md 源码</span>
+              <span>只读锚点</span>
+            </div>
+            <div class="source-code">
+              <div class="md-line"><span class="ln">1</span><span class="tok-meta">---</span></div>
+              <div class="md-line"><span class="ln">2</span><span class="tok-meta">topic: Markdown Cat - 面向受控企业电脑的免安装便携双栏 Markdown 编辑器</span></div>
+              <div class="md-line"><span class="ln">3</span><span class="tok-meta">mode: partner | status: complete</span></div>
+              <div class="md-line"><span class="ln">4</span><span class="tok-meta">---</span></div>
+              <div class="md-line"><span class="ln">5</span><span>&nbsp;</span></div>
+              <div class="md-line"><span class="ln">6</span><span class="tok-h"># Markdown Cat</span></div>
+              <div class="md-line"><span class="ln">7</span><span class="tok-quote">&gt; 无需管理员权限、双击即用、双栏拖拽分割线、实时所见即所得与自动存盘</span></div>
+              <div class="md-line"><span class="ln">8</span><span>&nbsp;</span></div>
+              <div class="md-line"><span class="ln">9</span><span class="tok-h">## 初始产品方向</span></div>
+              <div class="md-line"><span class="ln">10</span><span><span class="tok-bullet">-</span> 免安装双击直接运行，绕开公司 IT 扫描与管理员权限限制</span></div>
+              <div class="md-line"><span class="ln">11</span><span><span class="tok-bullet">-</span> 目标平台为受控 Win10/Win11 与 MacBook Pro，V1 仅要求在 MacBook Pro 上运行</span></div>
+              <div class="md-line"><span class="ln">12</span><span><span class="tok-bullet">-</span> 双栏布局（源码编辑 + 实时所见即所得预览），中间有可拖拽分割线</span></div>
+              <div class="md-line"><span class="ln">13</span><span><span class="tok-bullet">-</span> 支持直接输入常见 Markdown 语法符号并实时渲染</span></div>
+              <div class="md-line"><span class="ln">14</span><span><span class="tok-bullet">-</span> 支持自定义设置 Markdown 文件存储路径，具备自动存盘能力</span></div>
+            </div>
+          </div>
+
+          <!-- Draggable Divider -->
+          <div class="resizer" id="paneResizer" role="separator" aria-orientation="vertical" aria-label="拖拽调整双栏宽度" tabindex="0">
+            <div class="resizer-grip"></div>
+          </div>
+
+          <!-- Right Pane: WYSIWYG Preview -->
+          <div class="pane pane-preview">
+            <div class="pane-header">
+              <span>Preview · 实时所见即所得</span>
+              <span>MacBook Pro V1 → Win10/11 V2</span>
+            </div>
+            <div class="preview-body">
+              <div class="meta-strip">
+                <span class="meta-chip">created: 2026-12-13T07:43</span>
+                <span class="meta-chip">mode: partner</span>
+                <span class="meta-chip">status: complete</span>
+              </div>
+              <h1 class="hero-title">Markdown Cat — 面向受控企业电脑的免安装便携双栏 Markdown 编辑器</h1>
+              <blockquote class="hero-goal">
+                打造无需管理员权限、双击即用、支持双栏拖拽分割线、实时所见即所得与自动存盘的跨平台 Markdown 编辑器（V1 先支持 MacBook Pro，后续覆盖 Win10/11）。
+              </blockquote>
+              <ul class="direction-list">
+                <li class="direction-item">
+                  <span>免安装双击直接运行，绕开公司 IT 扫描与管理员权限限制</span>
+                  <span class="badge badge-user">by user</span>
+                </li>
+                <li class="direction-item">
+                  <span>目标平台为受控 Win10/Win11 与 MacBook Pro，V1 仅要求在 MacBook Pro 上运行</span>
+                  <span class="badge badge-user">by user</span>
+                </li>
+                <li class="direction-item">
+                  <span>双栏布局（源码编辑 + 实时所见即所得预览），中间有可拖拽分割线</span>
+                  <span class="badge badge-user">by user</span>
+                </li>
+                <li class="direction-item">
+                  <span>支持直接输入常见 Markdown 语法符号并实时渲染</span>
+                  <span class="badge badge-user">by user</span>
+                </li>
+                <li class="direction-item">
+                  <span>支持自定义设置 Markdown 文件存储路径，具备自动存盘能力</span>
+                  <span class="badge badge-user">by user</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TECHNIQUE 1: First Principles Thinking -->
+    <section id="first-principles">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Technique 01 · First Principles Thinking</div>
+          <h2 class="sec-title">第一性原理追问：剥离到「纯绿色单文件」本质</h2>
+        </div>
+        <p class="sec-desc">把传统桌面软件的繁文缛节层层剥除，只保留「双击即跑」与「无感状态记忆」两个原子命题。</p>
+      </div>
+
+      <div class="fp-stage">
+        <div class="fp-grid">
+          <!-- Coach Provocation Column -->
+          <div class="fp-column">
+            <div class="fp-col-label">
+              <span>本质追问 · 剥离冗余</span>
+              <span class="badge badge-coach">by coach</span>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-top">
+                <span class="fp-card-title">追问一：免安装的最小形态</span>
+                <span class="badge badge-coach">idea by coach</span>
+              </div>
+              <p>把「免安装」剥离到本质，它甚至不一定需要传统安装包——可以是解压即用的绿色单文件可执行包（放桌面或U盘就能跑），也可以是单HTML文件直连本地目录。</p>
+              <div class="stripped-tags">
+                <span class="stripped-tag">传统安装包</span>
+                <span class="stripped-tag">安装向导</span>
+                <span class="stripped-tag">管理员提权</span>
+              </div>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-top">
+                <span class="fp-card-title">追问二：绿色软件的状态记忆</span>
+                <span class="badge badge-coach">idea by coach</span>
+              </div>
+              <p>绿色软件的「状态记忆」也保持极简：配置与自动存盘不依赖系统目录，首次选定存储路径后无感自动落盘，不弹确认框。</p>
+              <div class="stripped-tags">
+                <span class="stripped-tag">依赖系统目录</span>
+                <span class="stripped-tag">频繁保存确认框</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fp-arrow" aria-hidden="true">→</div>
+
+          <!-- User Crystallization Column -->
+          <div class="fp-column">
+            <div class="fp-col-label">
+              <span>落地定型 · 确定形态与路径契约</span>
+              <span class="badge badge-user">by user</span>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-top">
+                <span class="fp-card-title">纯绿色单文件形态</span>
+                <span class="badge badge-user">direction by user</span>
+              </div>
+              <p>无需安装向导、不写注册表、只有一个文件，双击直接运行。</p>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-top">
+                <span class="fp-card-title">分平台默认路径与缺失检测</span>
+                <span class="badge badge-user">idea by user</span>
+              </div>
+              <p>按Mac/Win分别提供默认存储路径并支持自定义与持久化记忆，启动时检测路径是否存在，缺失则提示重设。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TECHNIQUE 2: SCAMPER Method -->
+    <section id="scamper">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Technique 02 · SCAMPER Method</div>
+          <h2 class="sec-title">SCAMPER 创新演化：做减法后精准增效</h2>
+        </div>
+        <p class="sec-desc">先砍掉繁杂菜单栏聚焦「左写右看」，再围绕标准 `.md`、视觉主题与高频编辑动作模块化补全。</p>
+      </div>
+
+      <div class="scamper-bento">
+        <!-- Coach SCAMPER-Eliminate & Modify -->
+        <article class="bento-card bento-coach-hero span-12">
+          <div class="bento-head">
+            <h3 class="bento-title">SCAMPER · 消除与改造（Eliminate &amp; Modify）</h3>
+            <span class="badge badge-coach">idea by coach</span>
+          </div>
+          <p class="bento-body">砍掉繁杂菜单栏，只保留纯粹「左写右看」可拖拽双栏+左右同步滚动，聚焦极简体验。</p>
+        </article>
+
+        <!-- User Ideas -->
+        <article class="bento-card span-4">
+          <div class="bento-head">
+            <h3 class="bento-title">标准 .md 产物</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">生成的文件格式为标准 .md，确保任何工具与平台都可直接打开与迁移。</p>
+        </article>
+
+        <article class="bento-card span-4">
+          <div class="bento-head">
+            <h3 class="bento-title">Antigravity 视觉 Theme</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">支持多款 Theme 配色切换，参考 Antigravity 视觉风格（点击顶部 Light / Dark / Paper / Nordic 即刻体验）。</p>
+        </article>
+
+        <article class="bento-card span-4">
+          <div class="bento-head">
+            <h3 class="bento-title">简洁顶部菜单栏</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">保持简洁的顶部菜单栏，不喧宾夺主，把屏幕空间留给写作与预览。</p>
+        </article>
+
+        <!-- Interactive / Command Palette Card -->
+        <article class="bento-card span-6">
+          <div class="bento-head">
+            <h3 class="bento-title">「/」快捷命令面板</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">输入「/」触发 Markdown 常见语法快捷命令面板（如标题 #/##/###、分隔符、待办事项），选中即插入生效。</p>
+          <div class="slash-demo" aria-label="斜杠命令面板交互演示">
+            <div class="slash-pills">
+              <button class="slash-pill active" data-cmd="# 一级标题">/h1 标题</button>
+              <button class="slash-pill" data-cmd="## 二级标题">/h2 标题</button>
+              <button class="slash-pill" data-cmd="### 三级标题">/h3 标题</button>
+              <button class="slash-pill" data-cmd="---">/hr 分隔符</button>
+              <button class="slash-pill" data-cmd="- [ ] 待办事项">/todo 待办</button>
+            </div>
+            <div class="slash-output">
+              <span id="slashPreview"># 一级标题</span>
+              <span style="color: var(--text-muted); font-size: 11px;">选中即插入生效</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card span-3">
+          <div class="bento-head">
+            <h3 class="bento-title">图片插入</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">支持图片插入，让图文记录同样顺滑。</p>
+        </article>
+
+        <article class="bento-card span-3">
+          <div class="bento-head">
+            <h3 class="bento-title">PDF / HTML 导出</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">支持导出为 PDF 和 HTML 格式，方便汇报与外部流转。</p>
+        </article>
+
+        <article class="bento-card span-12">
+          <div class="bento-head">
+            <h3 class="bento-title">底部状态栏实时字数统计</h3>
+            <span class="badge badge-user">idea by user</span>
+          </div>
+          <p class="bento-body">软件底部状态栏实时显示字数（见本页最底部状态栏的实时统计结果）。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- TECHNIQUE 3: Ship in 60 Minutes -->
+    <section id="ship-60">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Technique 03 · Ship in 60 Minutes</div>
+          <h2 class="sec-title">60 分钟极速交付：巧借力与狠裁剪</h2>
+        </div>
+        <p class="sec-desc">识别可借力系统能力的工程捷径，并果断划出 V1 极简版必须交付的 5 项核心能力。</p>
+      </div>
+
+      <div class="ship-board">
+        <!-- Coach Engineering Shortcuts -->
+        <div class="ship-panel">
+          <div class="ship-panel-title">
+            <span>Ship in 60 Minutes 火花 · 工程捷径</span>
+            <span class="badge badge-coach">idea by coach</span>
+          </div>
+          <div class="shortcut-item">
+            <strong>图片插入绿色便携方案：</strong>自动拷贝到同级 <code>assets</code> 目录保持绿色便携，不依赖绝对路径或云端图床。
+          </div>
+          <div class="shortcut-item">
+            <strong>PDF / HTML 导出极速路径：</strong>借力系统原生打印能力，大幅缩短 V1 交付周期。
+          </div>
+        </div>
+
+        <!-- User V1 MVP Decision -->
+        <div class="ship-panel">
+          <div class="ship-panel-title">
+            <span>V1 极简版核心必选（MVP）裁剪</span>
+            <span class="badge badge-user">decision by user</span>
+          </div>
+          <div class="mvp-split">
+            <div class="mvp-box core">
+              <h4>V1 必选核心（5 项）</h4>
+              <ol>
+                <li>双栏目（含可拖拽分割线）</li>
+                <li>输入区与预览区实时显示</li>
+                <li>存储路径自定义</li>
+                <li>自动存盘</li>
+                <li>手动输入 Markdown 语法实时生效</li>
+              </ol>
+            </div>
+            <div class="mvp-box">
+              <h4>其余作为增强项排期</h4>
+              <ul>
+                <li>/ 快捷命令</li>
+                <li>Theme 配色切换</li>
+                <li>图片插入</li>
+                <li>PDF / HTML 导出</li>
+                <li>字数统计</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONVERGENCE: MoSCoW -->
+    <section id="moscow">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Convergence · MoSCoW 最终边界确认</div>
+          <h2 class="sec-title">版本演进与范围守门 <span class="badge badge-user" style="vertical-align: middle;">decision by user</span></h2>
+        </div>
+        <div class="moscow-controls" role="group" aria-label="按版本筛选 MoSCoW">
+          <button class="filter-btn active" data-moscow-filter="all">全部边界</button>
+          <button class="filter-btn" data-moscow-filter="must">Must · V1 Mac</button>
+          <button class="filter-btn" data-moscow-filter="should">Should · V1.5</button>
+          <button class="filter-btn" data-moscow-filter="could">Could · V2</button>
+          <button class="filter-btn" data-moscow-filter="wont">Won't · 坚决不做</button>
+        </div>
+      </div>
+
+      <div class="moscow-grid">
+        <div class="moscow-col" data-moscow="must">
+          <div class="moscow-badge m-must">
+            <span>Must</span>
+            <span>V1 Mac 极简版</span>
+          </div>
+          <ul class="moscow-list">
+            <li>绿色单文件</li>
+            <li>双栏拖拽</li>
+            <li>常见 MD 语法实时渲染</li>
+            <li>路径自定义与缺失检测</li>
+            <li>自动存盘 .md</li>
+            <li>简洁菜单栏</li>
+          </ul>
+        </div>
+
+        <div class="moscow-col" data-moscow="should">
+          <div class="moscow-badge m-should">
+            <span>Should</span>
+            <span>V1.5 体验增强</span>
+          </div>
+          <ul class="moscow-list">
+            <li>/ 快捷命令</li>
+            <li>底部字数</li>
+            <li>同步滚动</li>
+            <li>Antigravity 多 Theme</li>
+          </ul>
+        </div>
+
+        <div class="moscow-col" data-moscow="could">
+          <div class="moscow-badge m-could">
+            <span>Could</span>
+            <span>V2 扩展</span>
+          </div>
+          <ul class="moscow-list">
+            <li>Win10-11 支持</li>
+            <li>图片 assets 便携插入</li>
+            <li>PDF 与 HTML 导出</li>
+          </ul>
+        </div>
+
+        <div class="moscow-col" data-moscow="wont">
+          <div class="moscow-badge m-wont">
+            <span>Won't</span>
+            <span>边界之外</span>
+          </div>
+          <ul class="moscow-list">
+            <li>复杂文件树</li>
+            <li>云同步</li>
+            <li>插件市场</li>
+            <li>安装向导</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLIMAX: Synthesis -->
+    <section id="philosophy" aria-label="核心洞察：零痕迹便携哲学">
+      <div class="climax-card">
+        <div class="climax-kicker">Core Synthesis · 核心洞察</div>
+        <h2 class="climax-title">Markdown Cat 的「零痕迹便携哲学」</h2>
+        <p class="climax-lead">
+          「单文件绿色免安装」+「分平台默认路径与缺失重设」+「标准.md自动存盘」共同构成了 Markdown Cat 的零痕迹便携哲学。
+        </p>
+
+        <div class="pillars">
+          <div class="pillar">
+            <div class="pillar-num">PILLAR 01</div>
+            <div class="pillar-name">单文件绿色免安装</div>
+          </div>
+          <div class="pillar">
+            <div class="pillar-num">PILLAR 02</div>
+            <div class="pillar-name">分平台默认路径与缺失重设</div>
+          </div>
+          <div class="pillar">
+            <div class="pillar-num">PILLAR 03</div>
+            <div class="pillar-name">标准 .md 自动存盘</div>
+          </div>
+        </div>
+
+        <div class="evolution-arc">
+          <div class="arc-step">
+            <strong>V1 · MacBook Pro MVP</strong>
+            <span>先锚定 MacBook Pro 极简双栏所见即所得 MVP</span>
+          </div>
+          <div class="arc-step">
+            <strong>V1.5 · 交互与视觉升维</strong>
+            <span>补齐 / 快捷命令与 Antigravity 多 Theme</span>
+          </div>
+          <div class="arc-step">
+            <strong>V2 · 跨平台与便携导出</strong>
+            <span>扩展 Win10/11 与便携图片 / PDF-HTML 导出</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Status Bar -->
+  <footer class="statusbar" aria-label="编辑器状态栏">
+    <div class="statusbar-inner">
+      <div class="status-group">
+        <span><span class="status-dot"></span>自动存盘: 标准 .md</span>
+        <span>形态: 纯绿色单文件</span>
+        <span>当前 Theme: <strong id="statusTheme">antigravity-light</strong></span>
+      </div>
+      <div class="status-group">
+        <span id="wordCount">字数: 计算中...</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // 1. Antigravity Theme Switcher
+      const root = document.documentElement;
+      const themeBtns = document.querySelectorAll('[data-theme-set]');
+      const statusTheme = document.getElementById('statusTheme');
+
+      themeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-theme-set');
+          root.setAttribute('data-theme', theme);
+          statusTheme.textContent = theme;
+          themeBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      // 2. Draggable Dual-Pane Resizer
+      const workspace = document.getElementById('splitWorkspace');
+      const leftPane = document.getElementById('leftPane');
+      const resizer = document.getElementById('paneResizer');
+      const ratioPill = document.getElementById('paneRatio');
+      let dragging = false;
+
+      function setSplit(percent) {
+        const clamped = Math.max(28, Math.min(68, percent));
+        leftPane.style.width = clamped + '%';
+        const rightPct = Math.round(100 - clamped);
+        ratioPill.textContent = Math.round(clamped) + '% | ' + rightPct + '%';
+      }
+
+      resizer.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        resizer.classList.add('dragging');
+        resizer.setPointerCapture(e.pointerId);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = workspace.getBoundingClientRect();
+        const pct = ((e.clientX - rect.left) / rect.width) * 100;
+        setSplit(pct);
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!dragging) return;
+        dragging = false;
+        resizer.classList.remove('dragging');
+      });
+
+      resizer.addEventListener('keydown', (e) => {
+        const current = parseFloat(leftPane.style.width) || 46;
+        if (e.key === 'ArrowLeft') setSplit(current - 2);
+        if (e.key === 'ArrowRight') setSplit(current + 2);
+      });
+
+      // 3. Interactive "/" Slash Command Demo
+      const slashPills = document.querySelectorAll('.slash-pill');
+      const slashPreview = document.getElementById('slashPreview');
+      slashPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          slashPills.forEach((p) => p.classList.remove('active'));
+          pill.classList.add('active');
+          slashPreview.textContent = pill.getAttribute('data-cmd');
+        });
+      });
+
+      // 4. MoSCoW Filter
+      const filterBtns = document.querySelectorAll('[data-moscow-filter]');
+      const moscowCols = document.querySelectorAll('[data-moscow]');
+      filterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-moscow-filter');
+          filterBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          moscowCols.forEach((col) => {
+            const match = target === 'all' || col.getAttribute('data-moscow') === target;
+            col.classList.toggle('dimmed', !match);
+          });
+        });
+      });
+
+      // 5. Live Word Count in Status Bar
+      const mainText = document.querySelector('main').innerText || '';
+      const cleanCount = mainText.replace(/\s+/g, '').length;
+      document.getElementById('wordCount').textContent = '字数: ' + cleanCount.toLocaleString('zh-CN') + ' 字符';
+    })();
+  </script>
+</body>
+</html>

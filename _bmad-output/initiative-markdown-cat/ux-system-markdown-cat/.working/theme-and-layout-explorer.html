@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="obsidian" data-chrome="compact">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Cat — 深邃科技暗黑视觉与双栏布局探索</title>
+  <style>
+    :root {
+      --mc-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+      --mc-font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+      --mc-font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+      --mc-radius-sm: 4px;
+      --mc-radius-md: 8px;
+      --mc-radius-lg: 12px;
+      --mc-transition: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    /* Theme 1: Obsidian Studio (Antigravity Cool Slate-Obsidian) */
+    html[data-theme="obsidian"] {
+      --mc-bg: #0D1017;
+      --mc-bg-elevated: #131722;
+      --mc-bg-preview: #0F131C;
+      --mc-bg-hover: #1B2130;
+      --mc-bg-code: #161B26;
+      --mc-fg: #E6EDF3;
+      --mc-fg-muted: #8B949E;
+      --mc-fg-subtle: #57606A;
+      --mc-accent: #38BDF8;
+      --mc-accent-soft: rgba(56, 189, 248, 0.14);
+      --mc-border: #1E2533;
+      --mc-border-strong: #2C364A;
+      --mc-success: #34D399;
+      --mc-warn: #FBBF24;
+      --mc-syntax-heading: #7DD3FC;
+      --mc-syntax-bold: #F8FAFC;
+      --mc-syntax-code: #A5F3FC;
+      --mc-syntax-link: #60A5FA;
+      --mc-syntax-quote: #94A3B8;
+    }
+
+    /* Theme 2: Midnight Graphite (Neutral Low-Glare Carbon) */
+    html[data-theme="graphite"] {
+      --mc-bg: #141517;
+      --mc-bg-elevated: #1B1D21;
+      --mc-bg-preview: #16181B;
+      --mc-bg-hover: #24272D;
+      --mc-bg-code: #1E2025;
+      --mc-fg: #ECEEF0;
+      --mc-fg-muted: #9398A2;
+      --mc-fg-subtle: #5E636E;
+      --mc-accent: #818CF8;
+      --mc-accent-soft: rgba(129, 140, 248, 0.15);
+      --mc-border: #262930;
+      --mc-border-strong: #353944;
+      --mc-success: #4ADE80;
+      --mc-warn: #FACC15;
+      --mc-syntax-heading: #A5B4FC;
+      --mc-syntax-bold: #FFFFFF;
+      --mc-syntax-code: #C4B5FD;
+      --mc-syntax-link: #93C5FD;
+      --mc-syntax-quote: #9CA3AF;
+    }
+
+    /* Theme 3: Abyssal Emerald (Precision Carbon-Teal) */
+    html[data-theme="emerald"] {
+      --mc-bg: #0A0F12;
+      --mc-bg-elevated: #10171B;
+      --mc-bg-preview: #0C1216;
+      --mc-bg-hover: #172228;
+      --mc-bg-code: #121B20;
+      --mc-fg: #E2ECEF;
+      --mc-fg-muted: #82969E;
+      --mc-fg-subtle: #4E6068;
+      --mc-accent: #2DD4BF;
+      --mc-accent-soft: rgba(45, 212, 191, 0.14);
+      --mc-border: #1B282E;
+      --mc-border-strong: #273A42;
+      --mc-success: #34D399;
+      --mc-warn: #FBBF24;
+      --mc-syntax-heading: #5EEAD4;
+      --mc-syntax-bold: #F0FDFA;
+      --mc-syntax-code: #99F6E4;
+      --mc-syntax-link: #38BDF8;
+      --mc-syntax-quote: #8AA0A8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--mc-font-ui);
+      background: #06080B;
+      color: var(--mc-fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    /* Prototype Control Bar (Not part of Markdown Cat app) */
+    .proto-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: #11141B;
+      border: 1px solid #242B38;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+
+    .proto-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .proto-label {
+      color: #8B949E;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-right: 2px;
+    }
+
+    .proto-btn {
+      appearance: none;
+      border: 1px solid #2A3241;
+      background: #171B24;
+      color: #C9D1D9;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 140ms ease;
+    }
+
+    .proto-btn:hover {
+      background: #1F2533;
+      border-color: #3C475C;
+    }
+
+    .proto-btn.active {
+      background: var(--mc-accent-soft);
+      border-color: var(--mc-accent);
+      color: var(--mc-fg);
+      font-weight: 600;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* App Window Frame */
+    .app-window {
+      flex: 1;
+      min-height: 620px;
+      background: var(--mc-bg);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      position: relative;
+      transition: background var(--mc-transition), border-color var(--mc-transition);
+    }
+
+    /* Top Chrome */
+    .app-topbar {
+      height: 38px;
+      background: var(--mc-bg-elevated);
+      border-bottom: 1px solid var(--mc-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    html[data-chrome="compact"] .app-topbar {
+      height: 34px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .tl {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      opacity: 0.85;
+    }
+    .tl-red { background: #FF5F56; }
+    .tl-yellow { background: #FFBD2E; }
+    .tl-green { background: #27C93F; }
+
+    .app-brand {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mc-fg-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .doc-pill {
+      font-family: var(--mc-font-mono);
+      font-size: 11.5px;
+      color: var(--mc-fg);
+      background: var(--mc-bg);
+      border: 1px solid var(--mc-border);
+      padding: 2px 8px;
+      border-radius: var(--mc-radius-sm);
+    }
+
+    .topbar-center {
+      display: none;
+      font-family: var(--mc-font-mono);
+      font-size: 12px;
+      color: var(--mc-fg-muted);
+    }
+
+    html[data-chrome="integrated"] .topbar-center {
+      display: block;
+    }
+    html[data-chrome="integrated"] .doc-pill {
+      display: none;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .menu-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--mc-fg-muted);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all var(--mc-transition);
+    }
+
+    .menu-btn:hover {
+      background: var(--mc-bg-hover);
+      color: var(--mc-fg);
+    }
+
+    .save-status {
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--mc-bg);
+      border: 1px solid var(--mc-border);
+      margin-left: 6px;
+    }
+
+    .save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--mc-success);
+    }
+
+    .save-dot.saving {
+      background: var(--mc-warn);
+    }
+
+    /* Dual-Pane Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    .pane {
+      min-width: 240px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .pane-editor {
+      width: 50%;
+      background: var(--mc-bg);
+    }
+
+    .pane-preview {
+      flex: 1;
+      background: var(--mc-bg-preview);
+    }
+
+    .editor-scroll {
+      flex: 1;
+      display: flex;
+      overflow: auto;
+      padding: 18px 0;
+    }
+
+    .gutter {
+      width: 44px;
+      text-align: right;
+      padding-right: 12px;
+      font-family: var(--mc-font-mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--mc-fg-subtle);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .editor-textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: var(--mc-fg);
+      font-family: var(--mc-font-mono);
+      font-size: 13.5px;
+      line-height: 1.7;
+      padding-right: 20px;
+      caret-color: var(--mc-accent);
+      tab-size: 2;
+    }
+
+    /* Draggable Resizer */
+    .resizer {
+      width: 5px;
+      background: var(--mc-border);
+      cursor: col-resize;
+      position: relative;
+      flex-shrink: 0;
+      transition: background var(--mc-transition);
+    }
+
+    .resizer::after {
+      content: "";
+      position: absolute;
+      inset: 0 -4px;
+    }
+
+    .resizer:hover,
+    .resizer.dragging {
+      background: var(--mc-accent);
+    }
+
+    /* Preview Pane */
+    .preview-scroll {
+      flex: 1;
+      overflow: auto;
+      padding: 22px 32px;
+    }
+
+    .prose {
+      max-width: 72ch;
+      margin: 0 auto;
+      font-family: var(--mc-font-prose);
+      font-size: 15px;
+      line-height: 1.72;
+      color: var(--mc-fg);
+    }
+
+    .prose h1 {
+      font-size: 1.75em;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.6em;
+      padding-bottom: 0.35em;
+      border-bottom: 1px solid var(--mc-border);
+      color: var(--mc-fg);
+    }
+
+    .prose h2 {
+      font-size: 1.3em;
+      font-weight: 650;
+      margin-top: 1.4em;
+      margin-bottom: 0.5em;
+      color: var(--mc-syntax-heading);
+    }
+
+    .prose p {
+      margin-bottom: 0.9em;
+    }
+
+    .prose ul {
+      padding-left: 1.4em;
+      margin-bottom: 0.9em;
+    }
+
+    .prose li {
+      margin-bottom: 0.35em;
+    }
+
+    .prose code {
+      font-family: var(--mc-font-mono);
+      font-size: 0.88em;
+      background: var(--mc-bg-code);
+      color: var(--mc-syntax-code);
+      padding: 2px 5px;
+      border-radius: var(--mc-radius-sm);
+      border: 1px solid var(--mc-border);
+    }
+
+    .prose pre {
+      background: var(--mc-bg-code);
+      border: 1px solid var(--mc-border);
+      border-radius: var(--mc-radius-md);
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin-bottom: 1em;
+    }
+
+    .prose pre code {
+      border: none;
+      padding: 0;
+      background: transparent;
+      color: var(--mc-fg);
+    }
+
+    .prose blockquote {
+      border-left: 3px solid var(--mc-accent);
+      background: var(--mc-accent-soft);
+      padding: 8px 14px;
+      border-radius: 0 var(--mc-radius-sm) var(--mc-radius-sm) 0;
+      color: var(--mc-fg-muted);
+      margin-bottom: 1em;
+    }
+
+    .prose hr {
+      border: none;
+      border-top: 1px solid var(--mc-border);
+      margin: 1.4em 0;
+    }
+
+    .task-item {
+      list-style: none;
+      margin-left: -1.2em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .task-box {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1.5px solid var(--mc-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--mc-bg);
+    }
+
+    .task-box.checked {
+      background: var(--mc-accent);
+    }
+
+    /* Bottom Status Bar (E02 preview + E01 path info) */
+    .app-statusbar {
+      height: 26px;
+      background: var(--mc-bg-elevated);
+      border-top: 1px solid var(--mc-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      flex-shrink: 0;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Modal Preview (Missing Storage Path - INV-4) */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 7, 10, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(440px, 90vw);
+      background: var(--mc-bg-elevated);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-lg);
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 650;
+      margin-bottom: 8px;
+      color: var(--mc-fg);
+    }
+
+    .modal-desc {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--mc-fg-muted);
+      margin-bottom: 14px;
+    }
+
+    .path-box {
+      font-family: var(--mc-font-mono);
+      font-size: 12px;
+      background: var(--mc-bg);
+      border: 1px solid var(--mc-border);
+      padding: 8px 10px;
+      border-radius: var(--mc-radius-sm);
+      color: var(--mc-fg);
+      margin-bottom: 16px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      appearance: none;
+      background: var(--mc-bg);
+      border: 1px solid var(--mc-border-strong);
+      color: var(--mc-fg);
+      padding: 6px 12px;
+      border-radius: var(--mc-radius-sm);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      appearance: none;
+      background: var(--mc-accent);
+      border: 1px solid var(--mc-accent);
+      color: #071018;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--mc-radius-sm);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 720px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .pane-editor {
+        width: 100% !important;
+        height: 45%;
+      }
+      .resizer {
+        width: 100%;
+        height: 5px;
+        cursor: row-resize;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Prototype Switcher -->
+  <div class="proto-bar">
+    <div class="proto-group">
+      <span class="proto-label">配色方案：</span>
+      <button class="proto-btn active" data-set-theme="obsidian">
+        <span class="swatch" style="background:#38BDF8"></span> Obsidian Studio（黑曜石工作台）
+      </button>
+      <button class="proto-btn" data-set-theme="graphite">
+        <span class="swatch" style="background:#818CF8"></span> Midnight Graphite（午夜石墨）
+      </button>
+      <button class="proto-btn" data-set-theme="emerald">
+        <span class="swatch" style="background:#2DD4BF"></span> Abyssal Emerald（深渊翡翠）
+      </button>
+    </div>
+
+    <div class="proto-group">
+      <span class="proto-label">顶栏布局：</span>
+      <button class="proto-btn active" data-set-chrome="compact">紧凑单行（34px）</button>
+      <button class="proto-btn" data-set-chrome="integrated">无边框居中标题（38px）</button>
+      <button class="proto-btn" id="toggleModalBtn">预览：路径缺失弹窗</button>
+    </div>
+  </div>
+
+  <!-- Markdown Cat App Mockup -->
+  <div class="app-window">
+    <header class="app-topbar">
+      <div class="topbar-left">
+        <div class="traffic-lights" aria-hidden="true">
+          <span class="tl tl-red"></span>
+          <span class="tl tl-yellow"></span>
+          <span class="tl tl-green"></span>
+        </div>
+        <span class="app-brand">Markdown Cat</span>
+        <span class="doc-pill">20261213-152500.md</span>
+      </div>
+
+      <div class="topbar-center">20261213-152500.md</div>
+
+      <div class="topbar-actions">
+        <button class="menu-btn" id="newDocBtn" title="新建空白文档">＋ 新建</button>
+        <button class="menu-btn" title="打开历史文档">打开历史</button>
+        <button class="menu-btn" id="pathBtn" title="设置本地存储文件夹">存储路径</button>
+        <span class="save-status">
+          <span class="save-dot" id="saveDot"></span>
+          <span id="saveText">已自动保存</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <section class="pane pane-editor" id="editorPane">
+        <div class="editor-scroll">
+          <div class="gutter" id="gutter">1</div>
+          <textarea class="editor-textarea" id="editorInput" spellcheck="false"># Markdown Cat — 极简双栏写作
+
+在受控企业电脑上，**零安装、纯离线、即开即写**。
+
+## 为什么选择双栏？
+
+- 左侧专注纯正 Markdown 源码输入
+- 右侧实时所见即所得渲染，无延迟干扰
+- 中间分割线可自由拖拽调整比例
+
+> 每次启动自动生成 `YYYYMMDD-HHMMSS.md`，停笔 500ms 无感原子落盘。
+
+- [x] V1: MacBook Pro 单文件免安装运行
+- [ ] V1.5: 输入 `/` 呼出快捷语法与多主题切换
+
+```ts
+// 纯本地防抖落盘
+const DEBOUNCE_MS = 500;
+```</textarea>
+        </div>
+      </section>
+
+      <div class="resizer" id="resizer" title="拖拽调整双栏比例"></div>
+
+      <section class="pane pane-preview">
+        <div class="preview-scroll">
+          <article class="prose" id="previewOutput"></article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-statusbar">
+      <div class="status-left">
+        <span>存储目录: ~/Documents/MarkdownCat</span>
+        <span>分屏: <strong id="splitRatio">50% / 50%</strong></span>
+      </div>
+      <div class="status-right">
+        <span id="wordCount">0 字 · 0 行</span>
+        <span id="themeBadge">主题: obsidian-dark</span>
+      </div>
+    </footer>
+
+    <!-- Startup Missing Path Modal (INV-4) -->
+    <div class="modal-backdrop" id="pathModal">
+      <div class="modal-card">
+        <div class="modal-title">请选择文档存储文件夹</div>
+        <p class="modal-desc">
+          未检测到有效的本地存储路径（首次启动或原文件夹已移动）。Markdown Cat 将把所有自动命名的 <code>.md</code> 文件保存在你指定的目录中，不写入系统注册表。
+        </p>
+        <div class="path-box">~/Documents/MarkdownCat</div>
+        <div class="modal-actions">
+          <button class="btn-secondary" id="closeModalBtn">取消</button>
+          <button class="btn-primary" id="confirmModalBtn">选择文件夹并开始写作</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const htmlEl = document.documentElement;
+    const editor = document.getElementById('editorInput');
+    const preview = document.getElementById('previewOutput');
+    const gutter = document.getElementById('gutter');
+    const wordCountEl = document.getElementById('wordCount');
+    const themeBadge = document.getElementById('themeBadge');
+    const saveDot = document.getElementById('saveDot');
+    const saveText = document.getElementById('saveText');
+
+    // Theme switcher
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const t = btn.dataset.setTheme;
+        htmlEl.setAttribute('data-theme', t);
+        themeBadge.textContent = `主题: ${t}-dark`;
+      });
+    });
+
+    // Chrome switcher
+    document.querySelectorAll('[data-set-chrome]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-chrome]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        htmlEl.setAttribute('data-chrome', btn.dataset.setChrome);
+      });
+    });
+
+    // Modal toggle
+    const pathModal = document.getElementById('pathModal');
+    const toggleModalBtn = document.getElementById('toggleModalBtn');
+    const openModal = () => pathModal.classList.add('open');
+    const closeModal = () => pathModal.classList.remove('open');
+    toggleModalBtn.addEventListener('click', () => pathModal.classList.toggle('open'));
+    document.getElementById('pathBtn').addEventListener('click', openModal);
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('confirmModalBtn').addEventListener('click', closeModal);
+
+    // Lightweight Markdown renderer for prototype
+    function renderMarkdown(md) {
+      const lines = md.split('\n');
+      let out = [];
+      let inCode = false;
+      let inList = false;
+
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const inline = s => esc(s)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+      for (const raw of lines) {
+        if (raw.startsWith('```')) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          if (!inCode) { out.push('<pre><code>'); inCode = true; }
+          else { out.push('</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) {
+          out.push(esc(raw) + '\n');
+          continue;
+        }
+        if (/^---+$/.test(raw.trim())) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push('<hr>');
+          continue;
+        }
+        if (raw.startsWith('# ')) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push(`<h1>${inline(raw.slice(2))}</h1>`);
+        } else if (raw.startsWith('## ')) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push(`<h2>${inline(raw.slice(3))}</h2>`);
+        } else if (raw.startsWith('> ')) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push(`<blockquote>${inline(raw.slice(2))}</blockquote>`);
+        } else if (/^- \[( |x)\] /.test(raw)) {
+          if (!inList) { out.push('<ul>'); inList = true; }
+          const checked = raw[3] === 'x';
+          out.push(`<li class="task-item"><span class="task-box ${checked ? 'checked' : ''}">${checked ? '✓' : ''}</span><span>${inline(raw.slice(6))}</span></li>`);
+        } else if (raw.startsWith('- ')) {
+          if (!inList) { out.push('<ul>'); inList = true; }
+          out.push(`<li>${inline(raw.slice(2))}</li>`);
+        } else if (raw.trim() === '') {
+          if (inList) { out.push('</ul>'); inList = false; }
+        } else {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push(`<p>${inline(raw)}</p>`);
+        }
+      }
+      if (inList) out.push('</ul>');
+      if (inCode) out.push('</code></pre>');
+      return out.join('\n');
+    }
+
+    let saveTimer;
+    function syncEditor() {
+      const val = editor.value;
+      preview.innerHTML = renderMarkdown(val);
+      const lineCount = val.split('\n').length;
+      gutter.innerHTML = Array.from({ length: lineCount }, (_, i) => i + 1).join('<br>');
+      const chars = val.replace(/\s+/g, '').length;
+      wordCountEl.textContent = `${chars} 字 · ${lineCount} 行`;
+    }
+
+    editor.addEventListener('input', () => {
+      syncEditor();
+      saveDot.classList.add('saving');
+      saveText.textContent = '自动保存中…';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveDot.classList.remove('saving');
+        saveText.textContent = '已自动保存';
+      }, 500);
+    });
+
+    // Draggable split pane
+    const resizer = document.getElementById('resizer');
+    const workspace = document.getElementById('workspace');
+    const editorPane = document.getElementById('editorPane');
+    const splitRatio = document.getElementById('splitRatio');
+    let dragging = false;
+
+    resizer.addEventListener('mousedown', () => {
+      dragging = true;
+      resizer.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const rect = workspace.getBoundingClientRect();
+      let pct = ((e.clientX - rect.left) / rect.width) * 100;
+      pct = Math.max(25, Math.min(75, pct));
+      editorPane.style.width = `${pct.toFixed(1)}%`;
+      splitRatio.textContent = `${Math.round(pct)}% / ${Math.round(100 - pct)}%`;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      document.body.style.userSelect = '';
+    });
+
+    syncEditor();
+  </script>
+</body>
+</html>

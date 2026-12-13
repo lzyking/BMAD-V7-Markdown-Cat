@@ -1,0 +1,5 @@
+# 每行填写一个参与本项目开发的 Antigravity conversation-id（支持 # 注释）
+# 路径对应：~/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript_full.jsonl
+203582c9-99af-4516-8fe9-52282fddf2ca
+
+525da65e-b32f-4acc-89f9-d3bcd98a5b46

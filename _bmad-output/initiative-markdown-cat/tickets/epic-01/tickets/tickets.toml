@@ -1,0 +1,62 @@
+# Agreed stories for E01: MacBook Pro 绿色单文件极简双栏编辑器（V1 MVP）
+# Table order is build order (`1 -> 2 -> 3` shared codebase lane).
+
+[[entry]]
+id = 1
+type = "story"
+title = "Portable cold-start workspace and storage path setup"
+description = "Users double-click the offline macOS .app to open the Obsidian Studio shell in under 1 second and configure a writable storage folder in ~/.markdown-cat/config.json."
+verify = "Launch the built .app with no config.json, confirm the path modal defaults to ~/Documents/MarkdownCat, reject a read-only folder, save a valid folder, and verify bundle size <= 20 MB and cold start <= 1 s."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = [
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/DESIGN.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/EXPERIENCE.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/mockups/obsidian-workspace.html",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md",
+]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Dual-pane live editor, auto-naming, and atomic auto-save"
+description = "Authors write Markdown in CodeMirror 6 with <= 30 ms markdown-it live preview, resizable 25%-75% panes, YYYYMMDD-HHMMSS.md auto-naming, and 500 ms atomic auto-save."
+verify = "Type 10,000 characters of Markdown, confirm <= 30 ms preview render, drag and double-click the divider, pause 1 s to verify atomic .md save on disk, and simulate an unwritable folder to verify the failure badge."
+covers = ["E01-REQ-06", "E01-REQ-07", "E01-REQ-08", "E01-REQ-09", "E01-REQ-10", "E01-REQ-11"]
+okrs = ["OKR-4", "OKR-5"]
+invariants = ["INV-5", "INV-6"]
+context = [
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/DESIGN.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/EXPERIENCE.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/mockups/obsidian-workspace.html",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md",
+]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Minimal topbar New, Quick-Open History, and path switch"
+description = "Authors create blank timestamped documents, search and open recent .md files from a centered modal, and change the storage folder while flushing pending edits on every switch or close."
+verify = "Edit a document, press Cmd/Ctrl+O to filter and open a prior .md file, press Cmd/Ctrl+N for a new file, switch storage path via topbar, and close the window; confirm zero lost edits."
+covers = ["E01-REQ-12", "E01-REQ-13", "E01-REQ-14"]
+okrs = ["OKR-2", "OKR-5"]
+invariants = ["INV-4", "INV-6"]
+context = [
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/DESIGN.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/EXPERIENCE.md",
+  "_bmad-output/initiative-markdown-cat/ux-system-markdown-cat/mockups/obsidian-workspace.html",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md",
+]
+after = [2]
+hitl = false
+risk = "low"
+refine = true

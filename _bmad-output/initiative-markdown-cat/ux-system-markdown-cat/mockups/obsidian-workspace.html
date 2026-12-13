@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Cat — Obsidian Studio 定稿交互原型</title>
+  <style>
+    :root {
+      --mc-bg-canvas: #0D1017;
+      --mc-bg-elevated: #131722;
+      --mc-bg-preview: #0F131C;
+      --mc-bg-hover: #1B2130;
+      --mc-bg-code: #161B26;
+      --mc-bg-scrim: rgba(5, 7, 10, 0.72);
+      --mc-fg-primary: #E6EDF3;
+      --mc-fg-muted: #8B949E;
+      --mc-fg-subtle: #57606A;
+      --mc-fg-on-accent: #071018;
+      --mc-accent: #38BDF8;
+      --mc-accent-tint: #13293A;
+      --mc-border-hairline: #1E2533;
+      --mc-border-strong: #2C364A;
+      --mc-status-success: #34D399;
+      --mc-status-warn: #FBBF24;
+      --mc-status-danger: #F87171;
+      --mc-syntax-heading: #7DD3FC;
+      --mc-syntax-code: #A5F3FC;
+      --mc-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+      --mc-font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+      --mc-font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+      --mc-radius-sm: 4px;
+      --mc-radius-md: 8px;
+      --mc-radius-lg: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--mc-font-ui);
+      background: var(--mc-bg-canvas);
+      color: var(--mc-fg-primary);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 34px Compact Topbar */
+    .topbar {
+      height: 34px;
+      background: var(--mc-bg-elevated);
+      border-bottom: 1px solid var(--mc-border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      margin-right: 4px;
+    }
+
+    .tl { width: 11px; height: 11px; border-radius: 50%; opacity: 0.85; }
+    .tl-r { background: #FF5F56; }
+    .tl-y { background: #FFBD2E; }
+    .tl-g { background: #27C93F; }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mc-fg-muted);
+    }
+
+    .doc-pill {
+      font-family: var(--mc-font-mono);
+      font-size: 11.5px;
+      color: var(--mc-fg-primary);
+      background: var(--mc-bg-canvas);
+      border: 1px solid var(--mc-border-hairline);
+      padding: 2px 8px;
+      border-radius: var(--mc-radius-sm);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .menu-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--mc-fg-muted);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+
+    .menu-btn:hover {
+      background: var(--mc-bg-hover);
+      color: var(--mc-fg-primary);
+    }
+
+    .save-pill {
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      background: var(--mc-bg-canvas);
+      border: 1px solid var(--mc-border-hairline);
+      margin-left: 6px;
+      cursor: pointer;
+    }
+
+    .save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--mc-status-success);
+    }
+    .save-dot.saving { background: var(--mc-status-warn); }
+    .save-dot.error { background: var(--mc-status-danger); }
+
+    /* Dual-Pane Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    .pane {
+      min-width: 240px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .pane-editor {
+      width: 50%;
+      background: var(--mc-bg-canvas);
+    }
+
+    .pane-preview {
+      flex: 1;
+      background: var(--mc-bg-preview);
+    }
+
+    .editor-scroll {
+      flex: 1;
+      display: flex;
+      overflow: auto;
+      padding: 18px 0;
+    }
+
+    .gutter {
+      width: 44px;
+      text-align: right;
+      padding-right: 12px;
+      font-family: var(--mc-font-mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--mc-fg-subtle);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .editor-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: var(--mc-fg-primary);
+      font-family: var(--mc-font-mono);
+      font-size: 13.5px;
+      line-height: 1.7;
+      padding-right: 20px;
+      caret-color: var(--mc-accent);
+    }
+
+    .resizer {
+      width: 5px;
+      background: var(--mc-border-hairline);
+      cursor: col-resize;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 140ms ease;
+    }
+
+    .resizer::after {
+      content: "";
+      position: absolute;
+      inset: 0 -4px;
+    }
+
+    .resizer:hover, .resizer.dragging {
+      background: var(--mc-accent);
+    }
+
+    .preview-scroll {
+      flex: 1;
+      overflow: auto;
+      padding: 24px 32px;
+    }
+
+    .prose {
+      max-width: 72ch;
+      margin: 0 auto;
+      font-family: var(--mc-font-prose);
+      font-size: 15px;
+      line-height: 1.72;
+      color: var(--mc-fg-primary);
+    }
+
+    .prose h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.6em;
+      padding-bottom: 0.35em;
+      border-bottom: 1px solid var(--mc-border-hairline);
+    }
+
+    .prose h2 {
+      font-size: 19.5px;
+      font-weight: 650;
+      margin-top: 1.4em;
+      margin-bottom: 0.5em;
+      color: var(--mc-syntax-heading);
+    }
+
+    .prose p { margin-bottom: 0.9em; }
+    .prose ul { padding-left: 1.4em; margin-bottom: 0.9em; }
+    .prose li { margin-bottom: 0.35em; }
+
+    .prose code {
+      font-family: var(--mc-font-mono);
+      font-size: 0.88em;
+      background: var(--mc-bg-code);
+      color: var(--mc-syntax-code);
+      padding: 2px 5px;
+      border-radius: var(--mc-radius-sm);
+      border: 1px solid var(--mc-border-hairline);
+    }
+
+    .prose pre {
+      background: var(--mc-bg-code);
+      border: 1px solid var(--mc-border-hairline);
+      border-radius: var(--mc-radius-md);
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin-bottom: 1em;
+    }
+
+    .prose pre code { border: none; padding: 0; background: transparent; color: var(--mc-fg-primary); }
+
+    .prose blockquote {
+      border-left: 3px solid var(--mc-accent);
+      background: var(--mc-accent-tint);
+      padding: 8px 14px;
+      border-radius: 0 var(--mc-radius-sm) var(--mc-radius-sm) 0;
+      color: var(--mc-fg-muted);
+      margin-bottom: 1em;
+    }
+
+    /* 24px Ultra-thin Statusbar */
+    .statusbar {
+      height: 24px;
+      background: var(--mc-bg-elevated);
+      border-top: 1px solid var(--mc-border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+      flex-shrink: 0;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Centered Quick-Open History Overlay */
+    .scrim {
+      position: fixed;
+      inset: 0;
+      background: var(--mc-bg-scrim);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 14vh;
+      z-index: 30;
+    }
+
+    .scrim.open { display: flex; }
+
+    .quick-open {
+      width: min(520px, 92vw);
+      background: var(--mc-bg-elevated);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-lg);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .qo-search-wrap {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--mc-border-hairline);
+    }
+
+    .qo-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--mc-fg-primary);
+      font-family: var(--mc-font-ui);
+      font-size: 14px;
+      caret-color: var(--mc-accent);
+    }
+
+    .qo-list {
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 6px;
+    }
+
+    .qo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: var(--mc-radius-sm);
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .qo-item:hover, .qo-item.active {
+      background: var(--mc-bg-hover);
+    }
+
+    .qo-item.active .qo-name {
+      color: var(--mc-accent);
+    }
+
+    .qo-name {
+      font-family: var(--mc-font-mono);
+      font-size: 12.5px;
+      color: var(--mc-fg-primary);
+    }
+
+    .qo-time {
+      font-size: 11px;
+      color: var(--mc-fg-muted);
+    }
+
+    .qo-empty {
+      padding: 24px 16px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--mc-fg-muted);
+    }
+
+    .qo-footer {
+      padding: 6px 12px;
+      border-top: 1px solid var(--mc-border-hairline);
+      font-size: 11px;
+      color: var(--mc-fg-subtle);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Missing Path Modal */
+    .path-modal {
+      width: min(440px, 92vw);
+      background: var(--mc-bg-elevated);
+      border: 1px solid var(--mc-border-strong);
+      border-radius: var(--mc-radius-lg);
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .pm-title { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+    .pm-desc { font-size: 13px; line-height: 1.55; color: var(--mc-fg-muted); margin-bottom: 14px; }
+    .pm-path {
+      font-family: var(--mc-font-mono);
+      font-size: 12px;
+      background: var(--mc-bg-canvas);
+      border: 1px solid var(--mc-border-hairline);
+      padding: 8px 10px;
+      border-radius: var(--mc-radius-sm);
+      margin-bottom: 16px;
+    }
+    .pm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-sec {
+      border: 1px solid var(--mc-border-strong);
+      background: var(--mc-bg-canvas);
+      color: var(--mc-fg-primary);
+      padding: 6px 12px;
+      border-radius: var(--mc-radius-sm);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .btn-pri {
+      border: 1px solid var(--mc-accent);
+      background: var(--mc-accent);
+      color: var(--mc-fg-on-accent);
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--mc-radius-sm);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl tl-r"></span>
+        <span class="tl tl-y"></span>
+        <span class="tl tl-g"></span>
+      </div>
+      <span class="brand">Markdown Cat</span>
+      <span class="doc-pill" id="docName">20261213-153300.md</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="menu-btn" id="newBtn" title="Cmd/Ctrl+N">＋ 新建</button>
+      <button class="menu-btn" id="historyBtn" title="Cmd/Ctrl+O">打开历史</button>
+      <button class="menu-btn" id="pathBtn">存储路径</button>
+      <span class="save-pill" id="savePill" title="点击模拟写入失败状态">
+        <span class="save-dot" id="saveDot"></span>
+        <span id="saveText">已自动保存</span>
+      </span>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <section class="pane pane-editor" id="editorPane">
+      <div class="editor-scroll">
+        <div class="gutter" id="gutter">1</div>
+        <textarea class="editor-input" id="editorInput" spellcheck="false" placeholder="开始写作…"># Markdown Cat — Obsidian Studio
+
+在受控企业电脑上，**零安装、纯离线、即开即写**。
+
+## 核心体验契约
+
+- `34px` 紧凑单行顶栏，把屏幕空间留给写作与预览
+- 点击 **打开历史**（或 `Cmd+O`）呼出居中快速搜索浮层
+- 停笔 `500ms` 自动原子落盘为标准 `.md` 文件
+
+> 所有设计变量均通过 `--mc-*` 映射，已为 E02 多主题切换做好准备。</textarea>
+      </div>
+    </section>
+
+    <div class="resizer" id="resizer" title="拖拽调整分屏比例（双击恢复 50/50）"></div>
+
+    <section class="pane pane-preview">
+      <div class="preview-scroll">
+        <article class="prose" id="previewOutput"></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-group">
+      <span>存储路径: ~/Documents/MarkdownCat</span>
+      <span>分屏: <strong id="splitRatio">50% / 50%</strong></span>
+    </div>
+    <div class="status-group">
+      <span>Obsidian Studio</span>
+    </div>
+  </footer>
+
+  <!-- Quick-Open History Modal -->
+  <div class="scrim" id="quickOpenScrim">
+    <div class="quick-open" role="dialog" aria-label="打开历史文档">
+      <div class="qo-search-wrap">
+        <input class="qo-input" id="qoInput" type="text" placeholder="搜索历史 .md 文件名…" />
+      </div>
+      <div class="qo-list" id="qoList"></div>
+      <div class="qo-footer">
+        <span>↑↓ 选择 · Enter 打开 · Esc 关闭</span>
+        <span>按最近修改时间倒序</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missing Path Modal -->
+  <div class="scrim" id="pathScrim" style="align-items: center; padding-top: 0;">
+    <div class="path-modal">
+      <div class="pm-title">请选择文档存储文件夹</div>
+      <p class="pm-desc">
+        未检测到有效的本地存储路径。Markdown Cat 将把自动命名的 <code>.md</code> 文件保存在你指定的目录中，不写入系统注册表。
+      </p>
+      <div class="pm-path">~/Documents/MarkdownCat</div>
+      <div class="pm-actions">
+        <button class="btn-sec" id="closePathBtn">取消</button>
+        <button class="btn-pri" id="confirmPathBtn">选择文件夹并开始写作</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const mockFiles = [
+      { name: '20261213-153300.md', time: '刚刚', content: document.getElementById('editorInput').value },
+      { name: '20261213-112045.md', time: '4 小时前', content: '# 周会纪要\n\n- 确认 V1 交付范围\n- 评估离线安装包体积 <= 20MB' },
+      { name: '20261212-184012.md', time: '昨天 18:40', content: '# Tauri 架构备忘\n\n左栏 CodeMirror 6 + 右栏 `markdown-it`。' },
+      { name: '20261210-091500.md', time: '3 天前', content: '# 读书笔记\n\n> 少即是多，克制即效率。' }
+    ];
+
+    const editor = document.getElementById('editorInput');
+    const preview = document.getElementById('previewOutput');
+    const gutter = document.getElementById('gutter');
+    const docName = document.getElementById('docName');
+    const saveDot = document.getElementById('saveDot');
+    const saveText = document.getElementById('saveText');
+
+    function renderMd(md) {
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const inline = s => esc(s)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      let out = [], inList = false;
+      for (const raw of md.split('\n')) {
+        if (raw.startsWith('# ')) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h1>${inline(raw.slice(2))}</h1>`); }
+        else if (raw.startsWith('## ')) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h2>${inline(raw.slice(3))}</h2>`); }
+        else if (raw.startsWith('> ')) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<blockquote>${inline(raw.slice(2))}</blockquote>`); }
+        else if (raw.startsWith('- ')) { if (!inList) { out.push('<ul>'); inList = true; } out.push(`<li>${inline(raw.slice(2))}</li>`); }
+        else if (raw.trim() === '') { if (inList) { out.push('</ul>'); inList = false; } }
+        else { if (inList) { out.push('</ul>'); inList = false; } out.push(`<p>${inline(raw)}</p>`); }
+      }
+      if (inList) out.push('</ul>');
+      return out.join('\n');
+    }
+
+    function sync() {
+      preview.innerHTML = renderMd(editor.value);
+      const lines = editor.value.split('\n').length;
+      gutter.innerHTML = Array.from({ length: lines }, (_, i) => i + 1).join('<br>');
+    }
+
+    let timer;
+    editor.addEventListener('input', () => {
+      sync();
+      saveDot.className = 'save-dot saving';
+      saveText.textContent = '保存中…';
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        saveDot.className = 'save-dot';
+        saveText.textContent = '已自动保存';
+      }, 500);
+    });
+
+    // Simulate save error toggle
+    document.getElementById('savePill').addEventListener('click', () => {
+      if (saveDot.classList.contains('error')) {
+        saveDot.className = 'save-dot';
+        saveText.textContent = '已自动保存';
+      } else {
+        saveDot.className = 'save-dot error';
+        saveText.textContent = '保存失败：请检查存储路径';
+      }
+    });
+
+    // Quick-Open History
+    const qoScrim = document.getElementById('quickOpenScrim');
+    const qoInput = document.getElementById('qoInput');
+    const qoList = document.getElementById('qoList');
+    let activeIdx = 0;
+
+    function renderHistory(filter = '') {
+      const filtered = mockFiles.filter(f => f.name.toLowerCase().includes(filter.toLowerCase()));
+      if (!filtered.length) {
+        qoList.innerHTML = `<div class="qo-empty">未找到匹配 "${filter}" 的文档</div>`;
+        return;
+      }
+      activeIdx = Math.min(activeIdx, filtered.length - 1);
+      qoList.innerHTML = filtered.map((f, i) => `
+        <div class="qo-item ${i === activeIdx ? 'active' : ''}" data-idx="${i}">
+          <span class="qo-name">${f.name}</span>
+          <span class="qo-time">${f.time}</span>
+        </div>
+      `).join('');
+      qoList.querySelectorAll('.qo-item').forEach(el => {
+        el.addEventListener('click', () => {
+          const file = filtered[Number(el.dataset.idx)];
+          docName.textContent = file.name;
+          editor.value = file.content;
+          sync();
+          qoScrim.classList.remove('open');
+        });
+      });
+    }
+
+    function openHistory() {
+      qoScrim.classList.add('open');
+      qoInput.value = '';
+      activeIdx = 0;
+      renderHistory();
+      setTimeout(() => qoInput.focus(), 20);
+    }
+
+    document.getElementById('historyBtn').addEventListener('click', openHistory);
+    qoInput.addEventListener('input', () => { activeIdx = 0; renderHistory(qoInput.value); });
+    qoScrim.addEventListener('click', e => { if (e.target === qoScrim) qoScrim.classList.remove('open'); });
+
+    document.getElementById('newBtn').addEventListener('click', () => {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const name = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.md`;
+      docName.textContent = name;
+      editor.value = '';
+      sync();
+      editor.focus();
+    });
+
+    // Path modal
+    const pathScrim = document.getElementById('pathScrim');
+    document.getElementById('pathBtn').addEventListener('click', () => pathScrim.classList.add('open'));
+    document.getElementById('closePathBtn').addEventListener('click', () => pathScrim.classList.remove('open'));
+    document.getElementById('confirmPathBtn').addEventListener('click', () => pathScrim.classList.remove('open'));
+
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openHistory(); }
+      if (e.key === 'Escape') { qoScrim.classList.remove('open'); pathScrim.classList.remove('open'); }
+    });
+
+    // Resizer
+    const resizer = document.getElementById('resizer');
+    const workspace = document.getElementById('workspace');
+    const editorPane = document.getElementById('editorPane');
+    const splitRatio = document.getElementById('splitRatio');
+    let dragging = false;
+    resizer.addEventListener('mousedown', () => { dragging = true; resizer.classList.add('dragging'); });
+    resizer.addEventListener('dblclick', () => { editorPane.style.width = '50%'; splitRatio.textContent = '50% / 50%'; });
+    window.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const rect = workspace.getBoundingClientRect();
+      let pct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
+      editorPane.style.width = `${pct.toFixed(1)}%`;
+      splitRatio.textContent = `${Math.round(pct)}% / ${Math.round(100 - pct)}%`;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; resizer.classList.remove('dragging'); });
+
+    sync();
+  </script>
+</body>
+</html>

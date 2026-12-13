@@ -1,0 +1,28 @@
+# Agreed epics for Markdown Cat, adopted verbatim from prd-markdown-cat.md Epic map.
+# Table order is build order.
+
+[[epic]]
+id = 1
+slug = "epic-01"
+title = "MacBook Pro 绿色单文件极简双栏编辑器（V1 MVP）"
+description = "面向受控 MacBook Pro 的单文件免安装离线 Markdown 编辑器，启动即进入唯一双栏工作区并自动新建与原子存盘 .md 文件。"
+covers = ["CAP-1", "CAP-2", "CAP-3", "CAP-4", "CAP-5"]
+okrs = ["OKR-1", "OKR-2", "OKR-3", "OKR-4", "OKR-5"]
+
+[[epic]]
+id = 2
+slug = "epic-02"
+title = "写作效率与 Antigravity 视觉增强（V1.5）"
+description = "为初学者与高频写作者提供 / 快捷语法命令面板、底部字数统计、双栏同步滚动及 Antigravity 风格多套 Theme 切换。"
+covers = ["CAP-6"]
+okrs = ["OKR-4"]
+after = [{ epic = 1, needs = "dual-pane workspace and ~/.markdown-cat/config.json persistence" }]
+
+[[epic]]
+id = 3
+slug = "epic-03"
+title = "Win10/11 跨平台与便携图片/导出扩展（V2）"
+description = "适配受控 Windows 10/11 的单文件绿色版（含 Windows 默认路径推荐），并补齐便携图片插入与 PDF/HTML 导出能力。"
+covers = ["CAP-1", "CAP-3", "CAP-7"]
+okrs = ["OKR-1", "OKR-3"]
+after = [{ epic = 1, needs = "core editor, StorageConfig contract, and portable build baseline" }]
