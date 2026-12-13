@@ -1,0 +1,30 @@
+:root {
+  --mc-bg-canvas: #0D1017;
+  --mc-bg-elevated: #131722;
+  --mc-bg-preview: #0F131C;
+  --mc-bg-hover: #1B2130;
+  --mc-bg-code: #161B26;
+  --mc-bg-scrim: rgba(5, 7, 10, 0.72);
+  --mc-fg-primary: #E6EDF3;
+  --mc-fg-muted: #8B949E;
+  --mc-fg-subtle: #57606A;
+  --mc-fg-on-accent: #071018;
+  --mc-accent: #38BDF8;
+  --mc-accent-tint: #13293A;
+  --mc-border-hairline: #1E2533;
+  --mc-border-strong: #2C364A;
+  --mc-status-success: #34D399;
+  --mc-status-warn: #FBBF24;
+  --mc-status-danger: #F87171;
+  --mc-syntax-heading: #7DD3FC;
+  --mc-syntax-code: #A5F3FC;
+  --mc-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  --mc-font-mono: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+  --mc-font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", sans-serif;
+  --mc-radius-sm: 4px;
+  --mc-radius-md: 8px;
+  --mc-radius-lg: 12px;
+  --mc-topbar-height: 34px;
+  --mc-statusbar-height: 24px;
+  --mc-resizer-width: 5px;
+}

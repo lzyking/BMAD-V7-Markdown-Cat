@@ -1,0 +1,83 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type ErrorCode =
+  | "CONFIG_READ_FAILED"
+  | "CONFIG_WRITE_FAILED"
+  | "DIR_NOT_FOUND"
+  | "DIR_NOT_WRITABLE"
+  | "FILE_NOT_FOUND"
+  | "FILE_READ_FAILED"
+  | "FILE_WRITE_FAILED"
+  | "INVALID_PATH"
+  | "DIALOG_FAILED";
+
+export interface AppError {
+  code: ErrorCode;
+  message: string;
+}
+
+export interface StorageConfig {
+  version: number;
+  storage_dir: string;
+  split_ratio: number;
+  [key: string]: unknown;
+}
+
+export interface WorkspaceInitPayload {
+  config: StorageConfig | null;
+  default_dir: string;
+  is_dir_valid: boolean;
+  validation_error: AppError | null;
+}
+
+export interface DocumentTarget {
+  filename: string;
+  full_path: string;
+}
+
+export interface HostIpcClient {
+  initWorkspace(): Promise<WorkspaceInitPayload>;
+  validateAndSaveStorageDir(path: string): Promise<StorageConfig>;
+  pickStorageDir(): Promise<string | null>;
+  allocateBlankFilename(): Promise<DocumentTarget>;
+  reportUiReady(): Promise<number>;
+}
+
+export function isAppError(err: unknown): err is AppError {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    "message" in err &&
+    typeof (err as AppError).code === "string" &&
+    typeof (err as AppError).message === "string"
+  );
+}
+
+export function formatErrorMessage(err: unknown): string {
+  if (isAppError(err)) {
+    return err.message;
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return String(err);
+}
+
+export const ipcClient: HostIpcClient = {
+  initWorkspace() {
+    return invoke<WorkspaceInitPayload>("init_workspace");
+  },
+  validateAndSaveStorageDir(path: string) {
+    return invoke<StorageConfig>("validate_and_save_storage_dir", { path });
+  },
+  pickStorageDir() {
+    return invoke<string | null>("pick_storage_dir");
+  },
+  allocateBlankFilename() {
+    return invoke<DocumentTarget>("allocate_blank_filename");
+  },
+  reportUiReady() {
+    return invoke<number>("report_ui_ready");
+  },
+};

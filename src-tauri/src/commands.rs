@@ -1,0 +1,87 @@
+use std::path::Path;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use chrono::Local;
+use tauri::State;
+use tauri_plugin_dialog::DialogExt;
+
+use crate::config::{
+    allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
+    read_config_file, resolve_home_dir, validate_and_save_storage_dir_at, DocumentTarget,
+    StorageConfig, WorkspaceInitPayload,
+};
+use crate::error::{AppError, ErrorCode};
+
+pub struct StartupState {
+    pub t0: Instant,
+    pub ui_ready_reported: OnceLock<u64>,
+}
+
+impl StartupState {
+    pub fn new(t0: Instant) -> Self {
+        Self {
+            t0,
+            ui_ready_reported: OnceLock::new(),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn init_workspace() -> Result<WorkspaceInitPayload, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    init_workspace_at(&config_path, &home_dir)
+}
+
+#[tauri::command]
+pub fn validate_and_save_storage_dir(path: String) -> Result<StorageConfig, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    validate_and_save_storage_dir_at(&config_path, &home_dir, &path)
+}
+
+#[tauri::command]
+pub fn pick_storage_dir(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("选择文档存储文件夹")
+        .blocking_pick_folder();
+
+    match picked {
+        None => Ok(None),
+        Some(file_path) => {
+            let path = file_path.into_path().map_err(|err| {
+                AppError::new(
+                    ErrorCode::DIALOG_FAILED,
+                    format!("无法解析所选文件夹路径: {}", err),
+                )
+            })?;
+            Ok(Some(path.to_string_lossy().into_owned()))
+        }
+    }
+}
+
+#[tauri::command]
+pub fn allocate_blank_filename() -> Result<DocumentTarget, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    let cfg = read_config_file(&config_path)?.ok_or_else(|| {
+        AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            "尚未配置有效的文档存储文件夹",
+        )
+    })?;
+    let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+    allocate_blank_filename_in(Path::new(&storage_dir), Local::now())
+}
+
+#[tauri::command]
+pub fn report_ui_ready(state: State<'_, StartupState>) -> u64 {
+    *state.ui_ready_reported.get_or_init(|| {
+        let elapsed_ms = state.t0.elapsed().as_millis() as u64;
+        eprintln!("[telemetry] cold_start_ms={}", elapsed_ms);
+        elapsed_ms
+    })
+}
