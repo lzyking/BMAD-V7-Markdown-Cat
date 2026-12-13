@@ -2,16 +2,39 @@ import "./styles/tokens.css";
 import "./styles/workspace.css";
 
 import { createPathModal } from "./components/path-modal";
+import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
   formatErrorMessage,
   ipcClient,
   type HostIpcClient,
   type StorageConfig,
 } from "./ipc/client";
+import { createMarkdownPreview, type MarkdownPreviewController } from "./preview/markdown-preview";
+import { createSaveQueue, type SaveQueueController, type SaveStatusSnapshot } from "./workspace/save-queue";
+import { createSplitResizer, type SplitResizerController } from "./workspace/split-resizer";
 
-function clampSplitRatio(ratio: number): number {
-  if (!Number.isFinite(ratio)) return 0.5;
-  return Math.min(0.75, Math.max(0.25, ratio));
+export interface CloseRequestEvent {
+  preventDefault(): void;
+}
+
+export interface BootstrapOptions {
+  client?: HostIpcClient;
+  confirmDiscard?: (errorMessage: string | null) => Promise<boolean> | boolean;
+  registerCloseHandler?: (handler: (event: CloseRequestEvent) => Promise<void>) => void;
+  closeWindow?: () => Promise<void> | void;
+}
+
+export interface WorkspaceRuntime {
+  editor: MarkdownEditorController | null;
+  preview: MarkdownPreviewController | null;
+  resizer: SplitResizerController | null;
+  saveQueue: SaveQueueController | null;
+  handleCloseRequested: (event: CloseRequestEvent) => Promise<void>;
+  destroy(): void;
+}
+
+function isHostIpcClient(value: unknown): value is HostIpcClient {
+  return typeof value === "object" && value !== null && "initWorkspace" in value;
 }
 
 function renderShell(root: HTMLElement): void {
@@ -34,13 +57,9 @@ function renderShell(root: HTMLElement): void {
       </header>
 
       <main class="workspace" id="workspace">
-        <section class="pane pane-editor" id="editorPane">
-          <div class="pane-placeholder">编辑器已就绪（将在后续版本挂载 CodeMirror 6）</div>
-        </section>
+        <section class="pane pane-editor" id="editorPane"></section>
         <div class="resizer" id="resizer"></div>
-        <section class="pane pane-preview" id="previewPane">
-          <div class="pane-placeholder">实时预览已就绪（将在后续版本挂载 markdown-it）</div>
-        </section>
+        <section class="pane pane-preview" id="previewPane"></section>
       </main>
 
       <footer class="statusbar">
@@ -56,45 +75,257 @@ function renderShell(root: HTMLElement): void {
   `;
 }
 
+function showDiscardConfirmDialog(
+  container: HTMLElement,
+  errorMessage: string | null
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const scrim = document.createElement("div");
+    scrim.className = "scrim open";
+    scrim.id = "discardScrim";
+    scrim.setAttribute("role", "alertdialog");
+    scrim.setAttribute("aria-modal", "true");
+
+    const detail = errorMessage ? `（${errorMessage}）` : "";
+    scrim.innerHTML = `
+      <div class="path-modal">
+        <div class="pm-title">自动保存失败</div>
+        <p class="pm-desc">
+          当前文档仍有未保存的更改，关闭前自动落盘失败${detail}。您可以返回编辑器重设存储路径，或放弃未保存的更改并关闭窗口。
+        </p>
+        <div class="pm-actions">
+          <button type="button" class="btn-sec" id="discardCancelBtn">返回编辑器</button>
+          <button type="button" class="btn-pri" id="discardConfirmBtn">放弃更改并关闭</button>
+        </div>
+      </div>
+    `;
+
+    container.appendChild(scrim);
+    const cancelBtn = scrim.querySelector<HTMLButtonElement>("#discardCancelBtn")!;
+    const confirmBtn = scrim.querySelector<HTMLButtonElement>("#discardConfirmBtn")!;
+
+    const cleanup = (result: boolean) => {
+      scrim.remove();
+      resolve(result);
+    };
+
+    cancelBtn.addEventListener("click", () => cleanup(false));
+    confirmBtn.addEventListener("click", () => cleanup(true));
+    cancelBtn.focus();
+  });
+}
+
 export async function bootstrapWorkspace(
   root: HTMLElement,
-  client: HostIpcClient = ipcClient
-): Promise<void> {
+  clientOrOptions: HostIpcClient | BootstrapOptions = ipcClient
+): Promise<WorkspaceRuntime> {
+  const options: BootstrapOptions = isHostIpcClient(clientOrOptions)
+    ? { client: clientOrOptions }
+    : clientOrOptions;
+  const client = options.client ?? ipcClient;
+
   renderShell(root);
 
   const appShell = root.querySelector<HTMLElement>("#appShell")!;
   const docNameEl = root.querySelector<HTMLElement>("#docName")!;
+  const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
   const saveDotEl = root.querySelector<HTMLElement>("#saveDot")!;
   const saveTextEl = root.querySelector<HTMLElement>("#saveText")!;
+  const workspaceEl = root.querySelector<HTMLElement>("#workspace")!;
   const editorPaneEl = root.querySelector<HTMLElement>("#editorPane")!;
+  const resizerEl = root.querySelector<HTMLElement>("#resizer")!;
+  const previewPaneEl = root.querySelector<HTMLElement>("#previewPane")!;
   const statusStorageDirEl = root.querySelector<HTMLElement>("#statusStorageDir")!;
   const splitRatioEl = root.querySelector<HTMLElement>("#splitRatio")!;
 
-  const applyConfig = (config: StorageConfig) => {
-    const ratio = clampSplitRatio(config.split_ratio);
-    const leftPct = Math.round(ratio * 100);
-    const rightPct = 100 - leftPct;
-    editorPaneEl.style.width = `${(ratio * 100).toFixed(1)}%`;
-    splitRatioEl.textContent = `${leftPct}% / ${rightPct}%`;
+  let unlocked = false;
+  let currentStorageDir = "";
+  let lastSaveError: string | null = null;
+  let allowCloseWithoutFlush = false;
+  let closeInProgress = false;
+
+  let editor: MarkdownEditorController | null = null;
+  let preview: MarkdownPreviewController | null = null;
+  let resizer: SplitResizerController | null = null;
+  let saveQueue: SaveQueueController | null = null;
+
+  const updateSavePill = (snapshot: SaveStatusSnapshot) => {
+    docNameEl.textContent = snapshot.filename;
+    lastSaveError = snapshot.errorMessage;
+
+    switch (snapshot.state) {
+      case "BlankNew":
+        savePillEl.classList.remove("failed");
+        saveDotEl.className = "save-dot";
+        saveTextEl.textContent = "已就绪";
+        savePillEl.removeAttribute("role");
+        savePillEl.removeAttribute("tabindex");
+        savePillEl.title = "";
+        break;
+      case "Dirty":
+      case "Saving":
+      case "Flushing":
+        savePillEl.classList.remove("failed");
+        saveDotEl.className = "save-dot saving";
+        saveTextEl.textContent = "保存中…";
+        savePillEl.removeAttribute("role");
+        savePillEl.removeAttribute("tabindex");
+        savePillEl.title = "";
+        break;
+      case "Saved":
+        savePillEl.classList.remove("failed");
+        saveDotEl.className = "save-dot";
+        saveTextEl.textContent = "已自动保存";
+        savePillEl.removeAttribute("role");
+        savePillEl.removeAttribute("tabindex");
+        savePillEl.title = "";
+        break;
+      case "SaveFailed":
+        savePillEl.classList.add("failed");
+        saveDotEl.className = "save-dot failed";
+        saveTextEl.textContent = "保存失败：请检查存储路径";
+        savePillEl.setAttribute("role", "button");
+        savePillEl.setAttribute("tabindex", "0");
+        savePillEl.title = snapshot.errorMessage ?? "点击重设存储路径";
+        break;
+    }
+  };
+
+  const applyStorageConfig = (config: StorageConfig) => {
+    currentStorageDir = config.storage_dir;
     statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
+    resizer?.setRatio(config.split_ratio);
   };
 
   const unlockWorkspace = async (config: StorageConfig) => {
-    applyConfig(config);
     const target = await client.allocateBlankFilename();
+    unlocked = true;
+    currentStorageDir = config.storage_dir;
+    statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
     docNameEl.textContent = target.filename;
+
+    preview = createMarkdownPreview(previewPaneEl);
+    saveQueue = createSaveQueue({
+      client,
+      initialFullPath: target.full_path,
+      onStatusChange: updateSavePill,
+    });
+    editor = createMarkdownEditor(editorPaneEl, {
+      initialDoc: "",
+      onChange: (content) => {
+        preview?.scheduleRender(content);
+        saveQueue?.onEdit(content);
+      },
+    });
+    resizer = createSplitResizer({
+      resizerEl,
+      workspaceEl,
+      editorPaneEl,
+      splitRatioEl,
+      initialRatio: config.split_ratio,
+      onPersistRatio: (ratio) => client.updateSplitRatio(ratio),
+    });
+
     appShell.dataset.blocked = "false";
-    saveDotEl.classList.remove("blocked");
+    saveDotEl.className = "save-dot";
     saveTextEl.textContent = "已就绪";
+    editor.focus();
   };
 
   const modal = createPathModal(appShell, {
     client,
     initialPath: "",
     onConfirmed: async (savedConfig) => {
-      await unlockWorkspace(savedConfig);
+      if (!unlocked) {
+        await unlockWorkspace(savedConfig);
+        return;
+      }
+      applyStorageConfig(savedConfig);
+      if (saveQueue) {
+        await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
+      }
     },
   });
+
+  const openRecoveryModal = () => {
+    if (!unlocked || saveQueue?.getState() !== "SaveFailed") return;
+    modal.open(currentStorageDir, lastSaveError, {
+      cancellable: true,
+      confirmLabel: "确认并重新保存",
+    });
+  };
+
+  savePillEl.addEventListener("click", openRecoveryModal);
+  savePillEl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openRecoveryModal();
+    }
+  });
+
+  const performWindowClose = async () => {
+    if (options.closeWindow) {
+      await options.closeWindow();
+      return;
+    }
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().destroy();
+    }
+  };
+
+  const handleCloseRequested = async (event: CloseRequestEvent) => {
+    if (allowCloseWithoutFlush || !saveQueue || !saveQueue.needsFlush()) {
+      return;
+    }
+
+    event.preventDefault();
+    if (closeInProgress) {
+      return;
+    }
+
+    closeInProgress = true;
+    try {
+      const flushed = await saveQueue.flush();
+      if (flushed) {
+        allowCloseWithoutFlush = true;
+        await performWindowClose();
+        return;
+      }
+
+      const confirmDiscard =
+        options.confirmDiscard ??
+        ((errMsg: string | null) => showDiscardConfirmDialog(appShell, errMsg));
+      const shouldDiscard = await confirmDiscard(lastSaveError);
+      if (shouldDiscard) {
+        allowCloseWithoutFlush = true;
+        await performWindowClose();
+      }
+    } finally {
+      if (!allowCloseWithoutFlush) {
+        closeInProgress = false;
+      }
+    }
+  };
+
+  if (options.registerCloseHandler) {
+    options.registerCloseHandler(handleCloseRequested);
+  } else if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
+      void getCurrentWindow().onCloseRequested(handleCloseRequested);
+    });
+  }
+
+  const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (allowCloseWithoutFlush || !saveQueue || !saveQueue.needsFlush()) {
+      return;
+    }
+    void saveQueue.flush();
+    event.preventDefault();
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("beforeunload", handleBeforeUnload);
+  }
 
   try {
     const payload = await client.initWorkspace();
@@ -105,15 +336,37 @@ export async function bootstrapWorkspace(
         payload.config?.storage_dir && payload.validation_error?.code !== "CONFIG_READ_FAILED"
           ? payload.config.storage_dir
           : payload.default_dir;
-      modal.open(fallbackPath, payload.validation_error?.message ?? null);
+      modal.open(fallbackPath, payload.validation_error?.message ?? null, {
+        cancellable: false,
+      });
     }
   } catch (err) {
-    modal.open("~/Documents/MarkdownCat", formatErrorMessage(err));
+    modal.open("~/Documents/MarkdownCat", formatErrorMessage(err), {
+      cancellable: false,
+    });
   } finally {
     void client.reportUiReady().catch(() => {
       // Telemetry hook failure must never block startup
     });
   }
+
+  return {
+    editor,
+    preview,
+    resizer,
+    saveQueue,
+    handleCloseRequested,
+    destroy: () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("beforeunload", handleBeforeUnload);
+      }
+      editor?.destroy();
+      preview?.destroy();
+      resizer?.destroy();
+      saveQueue?.destroy();
+      modal.destroy();
+    },
+  };
 }
 
 if (typeof document !== "undefined") {

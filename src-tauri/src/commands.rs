@@ -8,8 +8,9 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::config::{
     allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
-    read_config_file, resolve_home_dir, validate_and_save_storage_dir_at, DocumentTarget,
-    StorageConfig, WorkspaceInitPayload,
+    read_config_file, resolve_home_dir, save_document_in, update_split_ratio_at,
+    validate_and_save_storage_dir_at, DocumentTarget, SaveResult, StorageConfig,
+    WorkspaceInitPayload,
 };
 use crate::error::{AppError, ErrorCode};
 
@@ -83,6 +84,31 @@ pub fn allocate_blank_filename() -> Result<DocumentTarget, AppError> {
     })?;
     let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
     allocate_blank_filename_in(Path::new(&storage_dir), Local::now())
+}
+
+#[tauri::command]
+pub fn update_split_ratio(ratio: f64) -> Result<f64, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    update_split_ratio_at(&config_path, ratio)
+}
+
+#[tauri::command]
+pub fn save_document(
+    path: String,
+    content: String,
+    is_first_write: Option<bool>,
+) -> Result<SaveResult, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    let cfg = read_config_file(&config_path)?.ok_or_else(|| {
+        AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            "尚未配置有效的文档存储文件夹",
+        )
+    })?;
+    let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+    save_document_in(&storage_dir, &path, &content, is_first_write.unwrap_or(false))
 }
 
 #[tauri::command]

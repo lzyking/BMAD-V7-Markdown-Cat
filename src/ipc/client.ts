@@ -35,11 +35,18 @@ export interface DocumentTarget {
   full_path: string;
 }
 
+export interface SaveResult {
+  full_path: string;
+  mtime_ms: number;
+}
+
 export interface HostIpcClient {
   initWorkspace(): Promise<WorkspaceInitPayload>;
   validateAndSaveStorageDir(path: string): Promise<StorageConfig>;
   pickStorageDir(): Promise<string | null>;
+  updateSplitRatio(ratio: number): Promise<number>;
   allocateBlankFilename(): Promise<DocumentTarget>;
+  saveDocument(path: string, content: string, isFirstWrite: boolean): Promise<SaveResult>;
   reportUiReady(): Promise<number>;
 }
 
@@ -74,8 +81,14 @@ export const ipcClient: HostIpcClient = {
   pickStorageDir() {
     return invoke<string | null>("pick_storage_dir");
   },
+  updateSplitRatio(ratio: number) {
+    return invoke<number>("update_split_ratio", { ratio });
+  },
   allocateBlankFilename() {
     return invoke<DocumentTarget>("allocate_blank_filename");
+  },
+  saveDocument(path: string, content: string, isFirstWrite: boolean) {
+    return invoke<SaveResult>("save_document", { path, content, isFirstWrite });
   },
   reportUiReady() {
     return invoke<number>("report_ui_ready");

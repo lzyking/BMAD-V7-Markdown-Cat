@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { bootstrapWorkspace } from "./main";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
+import { createMarkdownPreview, isSafeUri } from "./preview/markdown-preview";
+import { clampSplitRatio, createSplitResizer } from "./workspace/split-resizer";
+import { createSaveQueue } from "./workspace/save-queue";
 import type { HostIpcClient, StorageConfig, WorkspaceInitPayload } from "./ipc/client";
 
 function makeRoot(): HTMLElement {
@@ -8,30 +11,45 @@ function makeRoot(): HTMLElement {
   return document.getElementById("app")!;
 }
 
-describe("bootstrapWorkspace", () => {
-  it("unlocks workspace directly when config and directory are valid", async () => {
-    const root = makeRoot();
-    const client: HostIpcClient = {
-      initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
-        config: {
-          version: 1,
-          storage_dir: "/Users/alice/Documents/MarkdownCat",
-          split_ratio: 0.6,
-        },
-        default_dir: "/Users/alice/Documents/MarkdownCat",
-        is_dir_valid: true,
-        validation_error: null,
-      }),
-      validateAndSaveStorageDir: vi.fn(),
-      pickStorageDir: vi.fn(),
-      allocateBlankFilename: vi.fn().mockResolvedValue({
-        filename: "20261213-154800.md",
-        full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
-      }),
-      reportUiReady: vi.fn().mockResolvedValue(42),
-    };
+function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
+  return {
+    initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
+      config: {
+        version: 1,
+        storage_dir: "/Users/alice/Documents/MarkdownCat",
+        split_ratio: 0.6,
+      },
+      default_dir: "/Users/alice/Documents/MarkdownCat",
+      is_dir_valid: true,
+      validation_error: null,
+    }),
+    validateAndSaveStorageDir: vi.fn(),
+    pickStorageDir: vi.fn(),
+    updateSplitRatio: vi.fn(async (ratio: number) => clampSplitRatio(ratio)),
+    allocateBlankFilename: vi.fn().mockResolvedValue({
+      filename: "20261213-154800.md",
+      full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+    }),
+    saveDocument: vi.fn(async (path: string) => ({
+      full_path: path,
+      mtime_ms: Date.now(),
+    })),
+    reportUiReady: vi.fn().mockResolvedValue(42),
+    ...overrides,
+  };
+}
 
-    await bootstrapWorkspace(root, client);
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+describe("bootstrapWorkspace (Story 1.1 + 1.2)", () => {
+  it("unlocks workspace directly without creating a 0-byte file on startup", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+
+    const runtime = await bootstrapWorkspace(root, client);
 
     const shell = root.querySelector<HTMLElement>("#appShell")!;
     const modal = root.querySelector<HTMLElement>("#pathScrim")!;
@@ -42,7 +60,12 @@ describe("bootstrapWorkspace", () => {
     expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
       "存储路径: /Users/alice/Documents/MarkdownCat"
     );
+    expect(root.querySelector("#editorPane .cm-editor")).not.toBeNull();
+    expect(root.querySelector("#previewPane .markdown-preview")).not.toBeNull();
+    expect(client.saveDocument).not.toHaveBeenCalled();
     expect(client.reportUiReady).toHaveBeenCalledTimes(1);
+
+    runtime.destroy();
   });
 
   it("opens blocking path modal on missing config and stays open on unwritable dir error", async () => {
@@ -61,7 +84,7 @@ describe("bootstrapWorkspace", () => {
       })
       .mockResolvedValueOnce(savedConfig);
 
-    const client: HostIpcClient = {
+    const client = makeClient({
       initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
         config: null,
         default_dir: "/Users/alice/Documents/MarkdownCat",
@@ -74,22 +97,26 @@ describe("bootstrapWorkspace", () => {
         filename: "20261213-155000.md",
         full_path: "/Users/alice/Documents/MarkdownCat/20261213-155000.md",
       }),
-      reportUiReady: vi.fn().mockResolvedValue(55),
-    };
+    });
 
-    await bootstrapWorkspace(root, client);
+    const runtime = await bootstrapWorkspace(root, client);
 
     const shell = root.querySelector<HTMLElement>("#appShell")!;
     const modal = root.querySelector<HTMLElement>("#pathScrim")!;
     const pathValue = root.querySelector<HTMLElement>("#pmPathValue")!;
     const errorEl = root.querySelector<HTMLElement>("#pmError")!;
     const confirmBtn = root.querySelector<HTMLButtonElement>("#confirmPathBtn")!;
+    const cancelBtn = root.querySelector<HTMLButtonElement>("#cancelPathBtn")!;
 
     expect(shell.dataset.blocked).toBe("true");
     expect(modal.classList.contains("open")).toBe(true);
+    expect(cancelBtn.hidden).toBe(true);
     expect(pathValue.textContent).toBe("/Users/alice/Documents/MarkdownCat");
 
-    // First confirm fails with DIR_NOT_WRITABLE -> modal stays open with error
+    // Escape does not close blocking startup modal
+    modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(modal.classList.contains("open")).toBe(true);
+
     confirmBtn.click();
     await new Promise((r) => setTimeout(r, 0));
 
@@ -98,12 +125,385 @@ describe("bootstrapWorkspace", () => {
     expect(errorEl.textContent).toContain("该目录无写入权限");
     expect(shell.dataset.blocked).toBe("true");
 
-    // Second confirm succeeds -> modal closes and workspace unlocks
     confirmBtn.click();
     await new Promise((r) => setTimeout(r, 0));
 
     expect(modal.classList.contains("open")).toBe(false);
     expect(shell.dataset.blocked).toBe("false");
     expect(root.querySelector("#docName")!.textContent).toBe("20261213-155000.md");
+
+    runtime.destroy();
+  });
+});
+
+describe("split-resizer (E01-REQ-06 / 07)", () => {
+  it("clamps drag to [0.25, 0.75], resets on dblclick, handles non-finite, and ignores config write error", async () => {
+    document.body.innerHTML = `
+      <div id="ws" style="width: 1000px;"><div id="ed"></div><div id="rz"></div></div>
+      <strong id="sr"></strong>
+    `;
+    const workspaceEl = document.getElementById("ws")!;
+    const editorPaneEl = document.getElementById("ed")!;
+    const resizerEl = document.getElementById("rz")!;
+    const splitRatioEl = document.getElementById("sr")!;
+
+    vi.spyOn(workspaceEl, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 600,
+      width: 1000,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onPersistRatio = vi.fn().mockRejectedValue(new Error("CONFIG_WRITE_FAILED"));
+
+    const controller = createSplitResizer({
+      resizerEl,
+      workspaceEl,
+      editorPaneEl,
+      splitRatioEl,
+      initialRatio: Number.NaN,
+      onPersistRatio,
+    });
+
+    expect(controller.getRatio()).toBe(0.5);
+    expect(splitRatioEl.textContent).toBe("50% / 50%");
+
+    // Drag < 0.25 -> clamped to 0.25
+    resizerEl.dispatchEvent(new PointerEvent("pointerdown", { clientX: 500, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 100, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 100, pointerId: 1 }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(controller.getRatio()).toBe(0.25);
+    expect(editorPaneEl.style.width).toBe("25%");
+    expect(onPersistRatio).toHaveBeenLastCalledWith(0.25);
+
+    // Drag > 0.75 -> clamped to 0.75
+    resizerEl.dispatchEvent(new PointerEvent("pointerdown", { clientX: 250, pointerId: 2 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 950, pointerId: 2 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 950, pointerId: 2 }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(controller.getRatio()).toBe(0.75);
+    expect(editorPaneEl.style.width).toBe("75%");
+    expect(onPersistRatio).toHaveBeenLastCalledWith(0.75);
+
+    // Double-click resets to 0.5
+    resizerEl.dispatchEvent(new MouseEvent("dblclick"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(controller.getRatio()).toBe(0.5);
+    expect(splitRatioEl.textContent).toBe("50% / 50%");
+    expect(onPersistRatio).toHaveBeenLastCalledWith(0.5);
+
+    controller.destroy();
+    warnSpy.mockRestore();
+  });
+});
+
+describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
+  it("escapes raw HTML, blocks unsafe normalized URIs, and prevents link navigation", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const preview = createMarkdownPreview(container);
+
+    expect(isSafeUri("https://example.com")).toBe(true);
+    expect(isSafeUri("./assets/pic.png")).toBe(true);
+    expect(isSafeUri("JaVaScRiPt:alert(1)")).toBe(false);
+    expect(isSafeUri("java\nscript:alert(1)")).toBe(false);
+    expect(isSafeUri("vbscript:msgbox(1)")).toBe(false);
+    expect(isSafeUri("data:text/html,<script>alert(1)</script>")).toBe(false);
+    expect(isSafeUri("file:///etc/passwd")).toBe(false);
+
+    preview.renderNow(
+      [
+        `<script>alert(1)</script>`,
+        `<img src="x" onerror="alert(1)">`,
+        `[bad1](JaVaScRiPt:alert(1))`,
+        `[bad2](vbscript:msgbox(1))`,
+        `[bad3](data:text/html,<script>alert(1)</script>)`,
+        `[bad4](file:///etc/passwd)`,
+        `[good](https://example.com)`,
+      ].join("\n\n")
+    );
+
+    const html = preview.getElement().innerHTML;
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+    expect(preview.getElement().querySelector("script")).toBeNull();
+    expect(preview.getElement().querySelector("img")).toBeNull();
+    expect(html).toContain("&lt;img");
+
+    const links = preview.getElement().querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("https://example.com");
+
+    const link = links[0];
+    const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(true);
+
+    preview.destroy();
+  });
+
+  it("renders a 10,000-char mixed GFM document within 30 ms and preserves scrollTop", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const preview = createMarkdownPreview(container);
+
+    const block =
+      `# Heading\n\nParagraph with **bold**, *italic*, \`inlineCode\`, and [link](https://example.com).\n\n` +
+      `- List item 1\n- List item 2\n\n> Blockquote text\n\n| Col A | Col B |\n| --- | --- |\n| 1 | 2 |\n\n`;
+    const bigDoc = block.repeat(Math.ceil(10000 / block.length)).slice(0, 10200);
+    expect(bigDoc.length).toBeGreaterThanOrEqual(10000);
+
+    container.scrollTop = 240;
+    const elapsedMs = preview.renderNow(bigDoc);
+
+    expect(elapsedMs).toBeLessThanOrEqual(30);
+    expect(container.scrollTop).toBe(240);
+
+    preview.destroy();
+  });
+});
+
+describe("save-queue & recovery (E01-REQ-09 / 10 / 11)", () => {
+  it("handles pre-save clear, debounce, collision path binding, mid-save edit, and bound clear", async () => {
+    vi.useFakeTimers();
+    const statuses: string[] = [];
+    let resolveMidSave!: (val: { full_path: string; mtime_ms: number }) => void;
+
+    const saveDocument = vi
+      .fn()
+      // First actual write resolves collision to -2.md
+      .mockResolvedValueOnce({
+        full_path: "/notes/20261213-154800-2.md",
+        mtime_ms: 100,
+      })
+      // Second write pauses mid-flight
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveMidSave = resolve;
+          })
+      )
+      // Third write completes latest generation
+      .mockResolvedValueOnce({
+        full_path: "/notes/20261213-154800-2.md",
+        mtime_ms: 200,
+      })
+      // Fourth write clears bound file to 0 bytes
+      .mockResolvedValueOnce({
+        full_path: "/notes/20261213-154800-2.md",
+        mtime_ms: 300,
+      });
+
+    const client = makeClient({ saveDocument });
+    const queue = createSaveQueue({
+      client,
+      initialFullPath: "/notes/20261213-154800.md",
+      onStatusChange: (s) => statuses.push(`${s.state}:${s.filename}`),
+    });
+
+    // Edit & clear before first write -> 0 disk writes
+    queue.onEdit("temp");
+    queue.onEdit("");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saveDocument).not.toHaveBeenCalled();
+    expect(queue.getState()).toBe("BlankNew");
+
+    // Edit and pause 500 ms -> first write with isFirstWrite=true binds -2.md
+    queue.onEdit("# First");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveDocument).toHaveBeenNthCalledWith(1, "/notes/20261213-154800.md", "# First", true);
+    expect(queue.getFullPath()).toBe("/notes/20261213-154800-2.md");
+    expect(queue.getState()).toBe("Saved");
+
+    // Trigger second save and edit mid-save
+    queue.onEdit("# Second");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveDocument).toHaveBeenNthCalledWith(
+      2,
+      "/notes/20261213-154800-2.md",
+      "# Second",
+      false
+    );
+    expect(queue.getState()).toBe("Saving");
+
+    queue.onEdit("# Third");
+    resolveMidSave({ full_path: "/notes/20261213-154800-2.md", mtime_ms: 150 });
+    await vi.advanceTimersByTimeAsync(0);
+    // Must NOT show Saved for stale generation
+    expect(queue.getState()).toBe("Dirty");
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveDocument).toHaveBeenNthCalledWith(
+      3,
+      "/notes/20261213-154800-2.md",
+      "# Third",
+      false
+    );
+    expect(queue.getState()).toBe("Saved");
+
+    // Clear already-bound file -> writes 0 bytes
+    queue.onEdit("");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveDocument).toHaveBeenNthCalledWith(4, "/notes/20261213-154800-2.md", "", false);
+    expect(queue.getState()).toBe("Saved");
+
+    queue.destroy();
+  });
+
+  it("flushes on CloseRequested and blocks with discard escape hatch on flush error", async () => {
+    const root = makeRoot();
+    let registeredClose!: (event: CloseRequestEvent) => Promise<void>;
+    const closeWindow = vi.fn();
+    const confirmDiscard = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    const saveDocument = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "DIR_NOT_WRITABLE", message: "磁盘只读" })
+      .mockRejectedValueOnce({ code: "DIR_NOT_WRITABLE", message: "磁盘只读" });
+
+    const client = makeClient({ saveDocument });
+    const runtime = await bootstrapWorkspace(root, {
+      client,
+      confirmDiscard,
+      registerCloseHandler: (h) => {
+        registeredClose = h;
+      },
+      closeWindow,
+    });
+
+    runtime.editor!.setValue("Unsaved note");
+
+    // First close attempt fails flush -> prevented, user cancels discard -> stays open
+    const ev1 = { preventDefault: vi.fn() };
+    await registeredClose(ev1);
+    expect(ev1.preventDefault).toHaveBeenCalledTimes(1);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+    expect(closeWindow).not.toHaveBeenCalled();
+
+    // Second close attempt -> user confirms discard -> closes window
+    const ev2 = { preventDefault: vi.fn() };
+    await registeredClose(ev2);
+    expect(confirmDiscard).toHaveBeenCalledTimes(2);
+    expect(closeWindow).toHaveBeenCalledTimes(1);
+
+    runtime.destroy();
+  });
+
+  it("ignores duplicate close clicks while flush or discard dialog is in progress", async () => {
+    const root = makeRoot();
+    let registeredClose!: (event: CloseRequestEvent) => Promise<void>;
+    const closeWindow = vi.fn();
+
+    const saveDocument = vi.fn().mockRejectedValue({
+      code: "DIR_NOT_WRITABLE",
+      message: "磁盘只读",
+    });
+
+    const client = makeClient({ saveDocument });
+    const runtime = await bootstrapWorkspace(root, {
+      client,
+      registerCloseHandler: (h) => {
+        registeredClose = h;
+      },
+      closeWindow,
+    });
+
+    runtime.editor!.setValue("Unsaved note");
+
+    const ev1 = { preventDefault: vi.fn() };
+    const ev2 = { preventDefault: vi.fn() };
+
+    const firstClose = registeredClose(ev1);
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Duplicate close click while #discardScrim is open
+    await registeredClose(ev2);
+
+    expect(ev1.preventDefault).toHaveBeenCalledTimes(1);
+    expect(ev2.preventDefault).toHaveBeenCalledTimes(1);
+    expect(root.querySelectorAll("#discardScrim")).toHaveLength(1);
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+
+    root.querySelector<HTMLButtonElement>("#discardCancelBtn")!.click();
+    await firstClose;
+    expect(root.querySelectorAll("#discardScrim")).toHaveLength(0);
+    expect(closeWindow).not.toHaveBeenCalled();
+
+    runtime.destroy();
+  });
+
+  it("shows red badge on write failure, supports cancel and collision-safe recovery in new dir", async () => {
+    vi.useFakeTimers();
+    const root = makeRoot();
+
+    const saveDocument = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "DIR_NOT_WRITABLE", message: "目录只读" })
+      .mockResolvedValueOnce({
+        full_path: "/Users/alice/NewNotes/20261213-154800-1.md",
+        mtime_ms: 999,
+      });
+
+    const client = makeClient({
+      saveDocument,
+      validateAndSaveStorageDir: vi.fn().mockResolvedValue({
+        version: 1,
+        storage_dir: "/Users/alice/NewNotes",
+        split_ratio: 0.6,
+      }),
+      pickStorageDir: vi.fn().mockResolvedValue("/Users/alice/NewNotes"),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+
+    runtime.editor!.setValue("# Recover me");
+    await vi.advanceTimersByTimeAsync(500);
+
+    const savePill = root.querySelector<HTMLElement>("#savePill")!;
+    const saveText = root.querySelector<HTMLElement>("#saveText")!;
+    expect(savePill.classList.contains("failed")).toBe(true);
+    expect(saveText.textContent).toBe("保存失败：请检查存储路径");
+
+    // Open recovery modal and cancel -> keeps SaveFailed & memory
+    savePill.click();
+    const modal = root.querySelector<HTMLElement>("#pathScrim")!;
+    const cancelBtn = root.querySelector<HTMLButtonElement>("#cancelPathBtn")!;
+    expect(modal.classList.contains("open")).toBe(true);
+    expect(cancelBtn.hidden).toBe(false);
+
+    cancelBtn.click();
+    expect(modal.classList.contains("open")).toBe(false);
+    expect(savePill.classList.contains("failed")).toBe(true);
+    expect(runtime.editor!.getValue()).toBe("# Recover me");
+
+    // Re-open, pick new dir, confirm -> resolves collision with isFirstWrite=true and clears badge
+    savePill.click();
+    root.querySelector<HTMLButtonElement>("#browsePathBtn")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(saveDocument).toHaveBeenLastCalledWith(
+      "/Users/alice/NewNotes/20261213-154800.md",
+      "# Recover me",
+      true
+    );
+    expect(savePill.classList.contains("failed")).toBe(false);
+    expect(saveText.textContent).toBe("已自动保存");
+    expect(root.querySelector("#docName")!.textContent).toBe("20261213-154800-1.md");
+    expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
+      "存储路径: /Users/alice/NewNotes"
+    );
+
+    runtime.destroy();
   });
 });

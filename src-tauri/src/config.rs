@@ -1,7 +1,13 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
+
+static CONFIG_MUTEX: Mutex<()> = Mutex::new(());
+static DOC_NAMING_MUTEX: Mutex<()> = Mutex::new(());
 
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
@@ -25,7 +31,7 @@ pub struct StorageConfig {
 
 impl StorageConfig {
     pub fn clamp_split_ratio(ratio: f64) -> f64 {
-        if ratio.is_nan() {
+        if !ratio.is_finite() {
             DEFAULT_SPLIT_RATIO
         } else {
             ratio.clamp(MIN_SPLIT_RATIO, MAX_SPLIT_RATIO)
@@ -50,6 +56,12 @@ pub struct WorkspaceInitPayload {
 pub struct DocumentTarget {
     pub filename: String,
     pub full_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SaveResult {
+    pub full_path: String,
+    pub mtime_ms: u64,
 }
 
 pub fn resolve_home_dir() -> Result<PathBuf, AppError> {
@@ -280,6 +292,8 @@ pub fn validate_and_save_storage_dir_at(
     })?;
     let canonical_str = canonical.to_string_lossy().into_owned();
 
+    let _guard = CONFIG_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+
     // Preserve unknown fields (and split_ratio) if existing config is readable.
     let existing = read_config_file(config_path).ok().flatten();
     let next_config = match existing {
@@ -298,6 +312,237 @@ pub fn validate_and_save_storage_dir_at(
 
     write_config_atomic(config_path, &next_config)?;
     Ok(next_config)
+}
+
+pub fn update_split_ratio_at(config_path: &Path, ratio: f64) -> Result<f64, AppError> {
+    let clamped = StorageConfig::clamp_split_ratio(ratio);
+    let _guard = CONFIG_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+
+    let mut cfg = read_config_file(config_path)?.ok_or_else(|| {
+        AppError::new(
+            ErrorCode::CONFIG_READ_FAILED,
+            "尚未配置有效的文档存储文件夹",
+        )
+    })?;
+    cfg.split_ratio = clamped;
+    write_config_atomic(config_path, &cfg)?;
+    Ok(clamped)
+}
+
+fn map_write_err(err: std::io::Error, path: &Path) -> AppError {
+    if err.kind() == std::io::ErrorKind::PermissionDenied {
+        AppError::new(
+            ErrorCode::DIR_NOT_WRITABLE,
+            format!("该目录无写入权限 ({}): {}", path.display(), err),
+        )
+    } else {
+        AppError::new(
+            ErrorCode::FILE_WRITE_FAILED,
+            format!("写入文件失败 ({}): {}", path.display(), err),
+        )
+    }
+}
+
+fn validate_doc_path(raw_path: &str, canonical_dir: &Path) -> Result<(PathBuf, String), AppError> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::new(ErrorCode::INVALID_PATH, "文档路径不能为空"));
+    }
+
+    let target = Path::new(trimmed);
+    if !target.is_absolute()
+        || target
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            format!("非法的文档路径: {}", raw_path),
+        ));
+    }
+
+    if target.extension() != Some(OsStr::new("md")) {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "仅允许保存 .md 扩展名文件",
+        ));
+    }
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| AppError::new(ErrorCode::INVALID_PATH, "无效的文件名"))?;
+    if file_name.starts_with('.') || target.file_stem().map_or(true, |s| s.is_empty()) {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "不允许使用隐藏或空文件名",
+        ));
+    }
+
+    let parent = target
+        .parent()
+        .ok_or_else(|| AppError::new(ErrorCode::INVALID_PATH, "文档路径缺少父目录"))?;
+    let canonical_parent = fs::canonicalize(parent).map_err(|_| {
+        AppError::new(
+            ErrorCode::INVALID_PATH,
+            "文档路径不在当前存储文件夹内",
+        )
+    })?;
+    if canonical_parent != canonical_dir {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "文档路径超出当前存储文件夹范围",
+        ));
+    }
+
+    if target.exists() {
+        if target.is_dir() {
+            return Err(AppError::new(
+                ErrorCode::INVALID_PATH,
+                "目标路径是一个文件夹",
+            ));
+        }
+        let canonical_target = fs::canonicalize(target).map_err(|_| {
+            AppError::new(ErrorCode::INVALID_PATH, "无法解析目标文档路径")
+        })?;
+        if canonical_target.parent() != Some(canonical_dir) {
+            return Err(AppError::new(
+                ErrorCode::INVALID_PATH,
+                "文档符号链接超出当前存储文件夹范围",
+            ));
+        }
+    }
+
+    let stem = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+
+    Ok((canonical_dir.join(file_name), stem))
+}
+
+pub fn save_document_in(
+    storage_dir: &Path,
+    raw_path: &str,
+    content: &str,
+    is_first_write: bool,
+) -> Result<SaveResult, AppError> {
+    // Reject obvious traversal or bad extension before checking storage_dir
+    let trimmed = raw_path.trim();
+    let pre_path = Path::new(trimmed);
+    if trimmed.is_empty()
+        || !pre_path.is_absolute()
+        || pre_path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        || pre_path.extension() != Some(OsStr::new("md"))
+    {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            format!("非法的文档路径: {}", raw_path),
+        ));
+    }
+
+    if !storage_dir.exists() || !storage_dir.is_dir() {
+        return Err(AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            format!("存储文件夹不存在: {}", storage_dir.display()),
+        ));
+    }
+
+    let canonical_dir = fs::canonicalize(storage_dir).map_err(|err| {
+        AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            format!("无法解析存储文件夹路径: {}", err),
+        )
+    })?;
+
+    let (target_path, base_stem) = validate_doc_path(raw_path, &canonical_dir)?;
+
+    let tmp_path = canonical_dir.join(format!(".markdown-cat-tmp-{}", Uuid::new_v4()));
+    let mut file = File::create(&tmp_path).map_err(|err| map_write_err(err, &canonical_dir))?;
+
+    if let Err(err) = file
+        .write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(map_write_err(err, &tmp_path));
+    }
+    drop(file);
+
+    let final_path = if is_first_write {
+        let _guard = DOC_NAMING_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let mut counter: u32 = 0;
+        loop {
+            let candidate_name = if counter == 0 {
+                format!("{}.md", base_stem)
+            } else {
+                format!("{}-{}.md", base_stem, counter)
+            };
+            let candidate_path = canonical_dir.join(&candidate_name);
+            match fs::hard_link(&tmp_path, &candidate_path) {
+                Ok(()) => {
+                    let _ = fs::remove_file(&tmp_path);
+                    break candidate_path;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    counter += 1;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::Unsupported => {
+                    // Fallback for filesystems without hard_link (e.g. exFAT/FAT32)
+                    match OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&candidate_path)
+                    {
+                        Ok(placeholder) => {
+                            drop(placeholder);
+                            if let Err(rename_err) = fs::rename(&tmp_path, &candidate_path) {
+                                let _ = fs::remove_file(&candidate_path);
+                                let _ = fs::remove_file(&tmp_path);
+                                return Err(map_write_err(rename_err, &candidate_path));
+                            }
+                            break candidate_path;
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                            counter += 1;
+                        }
+                        Err(e) => {
+                            let _ = fs::remove_file(&tmp_path);
+                            return Err(map_write_err(e, &candidate_path));
+                        }
+                    }
+                }
+                Err(err) => {
+                    let _ = fs::remove_file(&tmp_path);
+                    return Err(map_write_err(err, &candidate_path));
+                }
+            }
+        }
+    } else {
+        if let Err(err) = fs::rename(&tmp_path, &target_path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(map_write_err(err, &target_path));
+        }
+        target_path
+    };
+
+    let mtime_ms = fs::metadata(&final_path)
+        .and_then(|m| m.modified())
+        .map(|t| {
+            t.duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+
+    Ok(SaveResult {
+        full_path: final_path.to_string_lossy().into_owned(),
+        mtime_ms,
+    })
 }
 
 pub fn allocate_blank_filename_in(
@@ -514,5 +759,202 @@ mod tests {
         fs::write(dir.join("20261213-154800-1.md"), "existing 2").unwrap();
         let third = allocate_blank_filename_in(dir, fixed_time).unwrap();
         assert_eq!(third.filename, "20261213-154800-2.md");
+    }
+
+    #[test]
+    fn update_split_ratio_clamps_handles_non_finite_and_preserves_extra() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        let cfg_path = default_config_path(home);
+        let dir = home.join("Notes");
+        fs::create_dir_all(&dir).unwrap();
+
+        let mut extra = BTreeMap::new();
+        extra.insert(
+            "theme".to_string(),
+            serde_json::Value::String("obsidian-studio".to_string()),
+        );
+        write_config_atomic(
+            &cfg_path,
+            &StorageConfig {
+                version: 1,
+                storage_dir: dir.to_string_lossy().into_owned(),
+                split_ratio: 0.5,
+                extra,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(update_split_ratio_at(&cfg_path, 0.1).unwrap(), 0.25);
+        assert_eq!(update_split_ratio_at(&cfg_path, 0.95).unwrap(), 0.75);
+        assert_eq!(update_split_ratio_at(&cfg_path, f64::NAN).unwrap(), 0.5);
+        assert_eq!(
+            update_split_ratio_at(&cfg_path, f64::INFINITY).unwrap(),
+            0.5
+        );
+        assert_eq!(
+            update_split_ratio_at(&cfg_path, f64::NEG_INFINITY).unwrap(),
+            0.5
+        );
+        assert_eq!(update_split_ratio_at(&cfg_path, 0.62).unwrap(), 0.62);
+
+        let reloaded = read_config_file(&cfg_path).unwrap().unwrap();
+        assert_eq!(reloaded.split_ratio, 0.62);
+        assert_eq!(
+            reloaded.extra.get("theme"),
+            Some(&serde_json::Value::String("obsidian-studio".to_string()))
+        );
+    }
+
+    #[test]
+    fn config_mutex_serializes_concurrent_updates() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        let cfg_path = default_config_path(home);
+        let dir1 = home.join("Notes1");
+        let dir2 = home.join("Notes2");
+        fs::create_dir_all(&dir1).unwrap();
+        fs::create_dir_all(&dir2).unwrap();
+
+        validate_and_save_storage_dir_at(&cfg_path, home, &dir1.to_string_lossy()).unwrap();
+
+        std::thread::scope(|s| {
+            for i in 0..8 {
+                let cfg_p = cfg_path.clone();
+                let h = home.to_path_buf();
+                let d2 = dir2.clone();
+                s.spawn(move || {
+                    if i % 2 == 0 {
+                        update_split_ratio_at(&cfg_p, 0.3 + (i as f64) * 0.05).unwrap();
+                    } else {
+                        validate_and_save_storage_dir_at(&cfg_p, &h, &d2.to_string_lossy())
+                            .unwrap();
+                    }
+                });
+            }
+        });
+
+        let final_cfg = read_config_file(&cfg_path).unwrap().unwrap();
+        assert!((0.25..=0.75).contains(&final_cfg.split_ratio));
+    }
+
+    #[test]
+    fn save_document_concurrent_first_write_resolves_collisions_without_overwriting_existing() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+
+        let existing_1 = dir.join("20261213-154800-1.md");
+        fs::write(&existing_1, "keep existing -1").unwrap();
+
+        let requested = dir.join("20261213-154800.md").to_string_lossy().into_owned();
+
+        let results: Vec<SaveResult> = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..3)
+                .map(|i| {
+                    let d = dir.clone();
+                    let req = requested.clone();
+                    s.spawn(move || {
+                        save_document_in(&d, &req, &format!("content {}", i), true).unwrap()
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+
+        let mut names: Vec<String> = results
+            .iter()
+            .map(|r| {
+                Path::new(&r.full_path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+
+        assert_eq!(
+            names,
+            vec![
+                "20261213-154800-2.md",
+                "20261213-154800-3.md",
+                "20261213-154800.md",
+            ]
+        );
+        assert_eq!(fs::read_to_string(&existing_1).unwrap(), "keep existing -1");
+
+        // No temp files left behind
+        let leftover_tmp: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".markdown-cat-tmp-")
+            })
+            .collect();
+        assert!(leftover_tmp.is_empty());
+    }
+
+    #[test]
+    fn save_document_overwrite_and_empty_bound_clear_work_atomically() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+        let target = dir.join("20261213-160000.md");
+        let target_str = target.to_string_lossy().into_owned();
+
+        let first = save_document_in(&dir, &target_str, "# Hello", true).unwrap();
+        assert_eq!(first.full_path, target_str);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "# Hello");
+
+        save_document_in(&dir, &target_str, "# Updated", false).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "# Updated");
+
+        // Bound document cleared -> 0 bytes written
+        save_document_in(&dir, &target_str, "", false).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "");
+    }
+
+    #[test]
+    fn save_document_read_only_dir_fails_without_zero_byte_orphan() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+        let target = dir.join("20261213-161000.md");
+
+        let mut perms = fs::metadata(&dir).unwrap().permissions();
+        perms.set_mode(0o555);
+        fs::set_permissions(&dir, perms).unwrap();
+
+        let err = save_document_in(&dir, &target.to_string_lossy(), "# Draft", true).unwrap_err();
+
+        let mut restore = fs::metadata(&dir).unwrap().permissions();
+        restore.set_mode(0o755);
+        fs::set_permissions(&dir, restore).unwrap();
+
+        assert_eq!(err.code, ErrorCode::DIR_NOT_WRITABLE);
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn save_document_rejects_traversal_and_invalid_extensions() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+
+        for bad in [
+            "../evil.md",
+            "relative.md",
+            &dir.join("note.txt").to_string_lossy(),
+            &dir.join(".hidden.md").to_string_lossy(),
+            "/tmp/outside.md",
+        ] {
+            let err = save_document_in(&dir, bad, "evil", true).unwrap_err();
+            assert_eq!(err.code, ErrorCode::INVALID_PATH, "expected INVALID_PATH for {}", bad);
+        }
+
+        let missing_dir = dir.join("missing");
+        let missing_target = missing_dir.join("20261213-162000.md");
+        let err = save_document_in(&missing_dir, &missing_target.to_string_lossy(), "hi", true)
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::DIR_NOT_FOUND);
     }
 }

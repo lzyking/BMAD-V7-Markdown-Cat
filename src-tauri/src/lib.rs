@@ -5,8 +5,8 @@ pub mod error;
 use std::time::Instant;
 
 use commands::{
-    allocate_blank_filename, init_workspace, pick_storage_dir, report_ui_ready,
-    validate_and_save_storage_dir, StartupState,
+    allocate_blank_filename, init_workspace, pick_storage_dir, report_ui_ready, save_document,
+    update_split_ratio, validate_and_save_storage_dir, StartupState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -18,7 +18,9 @@ pub fn run(t0: Instant) {
             init_workspace,
             validate_and_save_storage_dir,
             pick_storage_dir,
+            update_split_ratio,
             allocate_blank_filename,
+            save_document,
             report_ui_ready,
         ])
         .run(tauri::generate_context!())
