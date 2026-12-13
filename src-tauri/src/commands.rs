@@ -42,12 +42,20 @@ pub fn validate_and_save_storage_dir(path: String) -> Result<StorageConfig, AppE
 }
 
 #[tauri::command]
-pub fn pick_storage_dir(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("选择文档存储文件夹")
-        .blocking_pick_folder();
+pub async fn pick_storage_dir(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("选择文档存储文件夹")
+            .blocking_pick_folder()
+    })
+    .await
+    .map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法打开文件夹选择框: {}", err),
+        )
+    })?;
 
     match picked {
         None => Ok(None),
