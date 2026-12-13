@@ -1,6 +1,7 @@
 import "./styles/tokens.css";
 import "./styles/workspace.css";
 
+import { createHistoryModal } from "./components/history-modal";
 import { createPathModal } from "./components/path-modal";
 import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
@@ -46,9 +47,9 @@ function renderShell(root: HTMLElement): void {
           <span class="doc-pill" id="docName">--</span>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="menu-btn" id="newBtn" disabled>＋ 新建</button>
-          <button type="button" class="menu-btn" id="historyBtn" disabled>打开历史</button>
-          <button type="button" class="menu-btn" id="pathBtn" disabled>存储路径</button>
+          <button type="button" class="menu-btn" id="newBtn" title="Cmd/Ctrl+N" disabled>＋ 新建</button>
+          <button type="button" class="menu-btn" id="historyBtn" title="Cmd/Ctrl+O" disabled>打开历史</button>
+          <button type="button" class="menu-btn" id="pathBtn" title="Cmd/Ctrl+," disabled>存储路径</button>
           <span class="save-pill" id="savePill">
             <span class="save-dot blocked" id="saveDot"></span>
             <span id="saveText">等待配置存储路径</span>
@@ -128,6 +129,9 @@ export async function bootstrapWorkspace(
 
   const appShell = root.querySelector<HTMLElement>("#appShell")!;
   const docNameEl = root.querySelector<HTMLElement>("#docName")!;
+  const newBtnEl = root.querySelector<HTMLButtonElement>("#newBtn")!;
+  const historyBtnEl = root.querySelector<HTMLButtonElement>("#historyBtn")!;
+  const pathBtnEl = root.querySelector<HTMLButtonElement>("#pathBtn")!;
   const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
   const saveDotEl = root.querySelector<HTMLElement>("#saveDot")!;
   const saveTextEl = root.querySelector<HTMLElement>("#saveText")!;
@@ -143,6 +147,8 @@ export async function bootstrapWorkspace(
   let lastSaveError: string | null = null;
   let allowCloseWithoutFlush = false;
   let closeInProgress = false;
+  let switchInProgress = false;
+  let pathModalMode: "initial" | "switch" | "recovery" = "initial";
 
   let editor: MarkdownEditorController | null = null;
   let preview: MarkdownPreviewController | null = null;
@@ -227,8 +233,20 @@ export async function bootstrapWorkspace(
     });
 
     appShell.dataset.blocked = "false";
+    newBtnEl.disabled = false;
+    historyBtnEl.disabled = false;
+    pathBtnEl.disabled = false;
     saveDotEl.className = "save-dot";
     saveTextEl.textContent = "已就绪";
+    editor.focus();
+  };
+
+  const resetToBlankNew = async () => {
+    if (!saveQueue || !editor || !preview) return;
+    const target = await client.allocateBlankFilename();
+    saveQueue.resetDocument(target.full_path);
+    editor.resetValue("");
+    preview.renderNow("");
     editor.focus();
   };
 
@@ -236,24 +254,157 @@ export async function bootstrapWorkspace(
     client,
     initialPath: "",
     onConfirmed: async (savedConfig) => {
-      if (!unlocked) {
+      if (!unlocked || pathModalMode === "initial") {
         await unlockWorkspace(savedConfig);
         return;
       }
       applyStorageConfig(savedConfig);
-      if (saveQueue) {
-        await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
+      if (pathModalMode === "recovery") {
+        if (saveQueue) {
+          await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
+        }
+        editor?.focus();
+        return;
       }
+      switchInProgress = true;
+      try {
+        await resetToBlankNew();
+      } finally {
+        switchInProgress = false;
+      }
+    },
+  });
+
+  const historyModal = createHistoryModal(appShell, {
+    client,
+    onSelect: async (item) => {
+      if (!saveQueue || !editor || !preview) return;
+      if (
+        item.full_path === saveQueue.getFullPath() &&
+        !saveQueue.needsFlush() &&
+        saveQueue.getState() !== "SaveFailed"
+      ) {
+        return;
+      }
+      if (switchInProgress) return;
+      switchInProgress = true;
+      try {
+        const flushed = await saveQueue.flush();
+        if (!flushed) {
+          throw new Error(lastSaveError ?? "当前文档保存失败，无法切换");
+        }
+        const doc = await client.readDocument(item.full_path);
+        saveQueue.loadExistingDocument(doc.full_path, doc.content);
+        editor.resetValue(doc.content);
+        preview.renderNow(doc.content);
+      } finally {
+        switchInProgress = false;
+      }
+    },
+    onClose: () => {
+      editor?.focus();
     },
   });
 
   const openRecoveryModal = () => {
     if (!unlocked || saveQueue?.getState() !== "SaveFailed") return;
+    pathModalMode = "recovery";
     modal.open(currentStorageDir, lastSaveError, {
       cancellable: true,
       confirmLabel: "确认并重新保存",
+      onCancel: () => {
+        editor?.focus();
+      },
     });
   };
+
+  const canRunTopbarAction = () =>
+    unlocked &&
+    !closeInProgress &&
+    !switchInProgress &&
+    !modal.isOpen() &&
+    !historyModal.isOpen();
+
+  const handleNewDocument = async () => {
+    if (!canRunTopbarAction() || !saveQueue) return;
+    switchInProgress = true;
+    try {
+      const flushed = await saveQueue.flush();
+      if (!flushed) {
+        return;
+      }
+      await resetToBlankNew();
+    } finally {
+      switchInProgress = false;
+    }
+  };
+
+  const handleOpenHistory = async () => {
+    if (!canRunTopbarAction()) return;
+    await historyModal.open();
+  };
+
+  const handleOpenPathSwitch = async () => {
+    if (!canRunTopbarAction() || !saveQueue) return;
+    if (saveQueue.getState() === "SaveFailed") {
+      openRecoveryModal();
+      return;
+    }
+
+    switchInProgress = true;
+    let flushed = false;
+    try {
+      flushed = await saveQueue.flush();
+    } finally {
+      switchInProgress = false;
+    }
+
+    if (!flushed) {
+      openRecoveryModal();
+      return;
+    }
+
+    pathModalMode = "switch";
+    modal.open(currentStorageDir, null, {
+      cancellable: true,
+      confirmLabel: "确认切换路径",
+      onCancel: () => {
+        editor?.focus();
+      },
+    });
+  };
+
+  newBtnEl.addEventListener("click", () => {
+    void handleNewDocument();
+  });
+  historyBtnEl.addEventListener("click", () => {
+    void handleOpenHistory();
+  });
+  pathBtnEl.addEventListener("click", () => {
+    void handleOpenPathSwitch();
+  });
+
+  const handleGlobalKeyDown = (event: KeyboardEvent) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+    if (!canRunTopbarAction()) return;
+
+    const key = event.key.toLowerCase();
+    if (key === "n") {
+      event.preventDefault();
+      void handleNewDocument();
+    } else if (key === "o") {
+      event.preventDefault();
+      void handleOpenHistory();
+    } else if (key === ",") {
+      event.preventDefault();
+      void handleOpenPathSwitch();
+    }
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", handleGlobalKeyDown);
+  }
 
   savePillEl.addEventListener("click", openRecoveryModal);
   savePillEl.addEventListener("keydown", (event) => {
@@ -359,11 +510,13 @@ export async function bootstrapWorkspace(
     destroy: () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("beforeunload", handleBeforeUnload);
+        window.removeEventListener("keydown", handleGlobalKeyDown);
       }
       editor?.destroy();
       preview?.destroy();
       resizer?.destroy();
       saveQueue?.destroy();
+      historyModal.destroy();
       modal.destroy();
     },
   };

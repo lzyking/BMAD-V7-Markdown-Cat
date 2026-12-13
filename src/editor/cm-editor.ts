@@ -21,6 +21,7 @@ export interface MarkdownEditorController {
   view: EditorView;
   getValue(): string;
   setValue(content: string): void;
+  resetValue(content: string): void;
   focus(): void;
   destroy(): void;
 }
@@ -80,25 +81,27 @@ export function createMarkdownEditor(
 ): MarkdownEditorController {
   container.innerHTML = "";
 
+  const extensions = [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightActiveLine(),
+    history(),
+    markdown(),
+    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    EditorView.lineWrapping,
+    obsidianEditorTheme,
+    placeholder(options.placeholderText ?? "开始写作…"),
+    keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        options.onChange(update.state.doc.toString());
+      }
+    }),
+  ];
+
   const state = EditorState.create({
     doc: options.initialDoc ?? "",
-    extensions: [
-      lineNumbers(),
-      highlightActiveLineGutter(),
-      highlightActiveLine(),
-      history(),
-      markdown(),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-      EditorView.lineWrapping,
-      obsidianEditorTheme,
-      placeholder(options.placeholderText ?? "开始写作…"),
-      keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
-      EditorView.updateListener.of((update) => {
-        if (update.docChanged) {
-          options.onChange(update.state.doc.toString());
-        }
-      }),
-    ],
+    extensions,
   });
 
   const view = new EditorView({
@@ -113,6 +116,14 @@ export function createMarkdownEditor(
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: content },
       });
+    },
+    resetValue: (content: string) => {
+      view.setState(
+        EditorState.create({
+          doc: content,
+          extensions,
+        })
+      );
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

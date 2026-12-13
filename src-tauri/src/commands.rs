@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -8,9 +8,9 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::config::{
     allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
-    read_config_file, resolve_home_dir, save_document_in, update_split_ratio_at,
-    validate_and_save_storage_dir_at, DocumentTarget, SaveResult, StorageConfig,
-    WorkspaceInitPayload,
+    list_documents_in, read_config_file, read_document_in, resolve_home_dir, save_document_in,
+    update_split_ratio_at, validate_and_save_storage_dir_at, DocumentContent, DocumentListItem,
+    DocumentTarget, SaveResult, StorageConfig, WorkspaceInitPayload,
 };
 use crate::error::{AppError, ErrorCode};
 
@@ -72,8 +72,7 @@ pub async fn pick_storage_dir(app: tauri::AppHandle) -> Result<Option<String>, A
     }
 }
 
-#[tauri::command]
-pub fn allocate_blank_filename() -> Result<DocumentTarget, AppError> {
+fn resolve_configured_storage_dir() -> Result<PathBuf, AppError> {
     let home_dir = resolve_home_dir()?;
     let config_path = default_config_path(&home_dir);
     let cfg = read_config_file(&config_path)?.ok_or_else(|| {
@@ -82,7 +81,12 @@ pub fn allocate_blank_filename() -> Result<DocumentTarget, AppError> {
             "尚未配置有效的文档存储文件夹",
         )
     })?;
-    let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+    Ok(expand_tilde(&cfg.storage_dir, &home_dir))
+}
+
+#[tauri::command]
+pub fn allocate_blank_filename() -> Result<DocumentTarget, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
     allocate_blank_filename_in(Path::new(&storage_dir), Local::now())
 }
 
@@ -99,16 +103,20 @@ pub fn save_document(
     content: String,
     is_first_write: Option<bool>,
 ) -> Result<SaveResult, AppError> {
-    let home_dir = resolve_home_dir()?;
-    let config_path = default_config_path(&home_dir);
-    let cfg = read_config_file(&config_path)?.ok_or_else(|| {
-        AppError::new(
-            ErrorCode::DIR_NOT_FOUND,
-            "尚未配置有效的文档存储文件夹",
-        )
-    })?;
-    let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+    let storage_dir = resolve_configured_storage_dir()?;
     save_document_in(&storage_dir, &path, &content, is_first_write.unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn list_documents() -> Result<Vec<DocumentListItem>, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    list_documents_in(&storage_dir)
+}
+
+#[tauri::command]
+pub fn read_document(path: String) -> Result<DocumentContent, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    read_document_in(&storage_dir, &path)
 }
 
 #[tauri::command]

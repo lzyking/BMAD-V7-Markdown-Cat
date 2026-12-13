@@ -108,6 +108,10 @@ export function createMarkdownPreview(container: HTMLElement): MarkdownPreviewCo
   container.addEventListener("click", handleLinkClick);
 
   const renderNow = (markdown: string): number => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     const prevScrollTop = container.scrollTop;
     const start = performance.now();
     article.innerHTML = markdown.length > 0 ? singletonMarkdownIt.render(markdown) : "";

@@ -64,6 +64,21 @@ pub struct SaveResult {
     pub mtime_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocumentListItem {
+    pub filename: String,
+    pub full_path: String,
+    pub mtime_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocumentContent {
+    pub filename: String,
+    pub full_path: String,
+    pub content: String,
+    pub mtime_ms: u64,
+}
+
 pub fn resolve_home_dir() -> Result<PathBuf, AppError> {
     #[cfg(windows)]
     let home = std::env::var_os("USERPROFILE");
@@ -422,13 +437,30 @@ fn validate_doc_path(raw_path: &str, canonical_dir: &Path) -> Result<(PathBuf, S
     Ok((canonical_dir.join(file_name), stem))
 }
 
-pub fn save_document_in(
-    storage_dir: &Path,
-    raw_path: &str,
-    content: &str,
-    is_first_write: bool,
-) -> Result<SaveResult, AppError> {
-    // Reject obvious traversal or bad extension before checking storage_dir
+fn system_time_to_ms(t: std::io::Result<std::time::SystemTime>) -> u64 {
+    t.ok()
+        .and_then(|st| st.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn resolve_canonical_storage_dir(storage_dir: &Path) -> Result<PathBuf, AppError> {
+    if !storage_dir.exists() || !storage_dir.is_dir() {
+        return Err(AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            format!("存储文件夹不存在: {}", storage_dir.display()),
+        ));
+    }
+
+    fs::canonicalize(storage_dir).map_err(|err| {
+        AppError::new(
+            ErrorCode::DIR_NOT_FOUND,
+            format!("无法解析存储文件夹路径: {}", err),
+        )
+    })
+}
+
+fn precheck_doc_path(raw_path: &str) -> Result<(), AppError> {
     let trimmed = raw_path.trim();
     let pre_path = Path::new(trimmed);
     if trimmed.is_empty()
@@ -443,20 +475,18 @@ pub fn save_document_in(
             format!("非法的文档路径: {}", raw_path),
         ));
     }
+    Ok(())
+}
 
-    if !storage_dir.exists() || !storage_dir.is_dir() {
-        return Err(AppError::new(
-            ErrorCode::DIR_NOT_FOUND,
-            format!("存储文件夹不存在: {}", storage_dir.display()),
-        ));
-    }
-
-    let canonical_dir = fs::canonicalize(storage_dir).map_err(|err| {
-        AppError::new(
-            ErrorCode::DIR_NOT_FOUND,
-            format!("无法解析存储文件夹路径: {}", err),
-        )
-    })?;
+pub fn save_document_in(
+    storage_dir: &Path,
+    raw_path: &str,
+    content: &str,
+    is_first_write: bool,
+) -> Result<SaveResult, AppError> {
+    // Reject obvious traversal or bad extension before checking storage_dir
+    precheck_doc_path(raw_path)?;
+    let canonical_dir = resolve_canonical_storage_dir(storage_dir)?;
 
     let (target_path, base_stem) = validate_doc_path(raw_path, &canonical_dir)?;
 
@@ -530,14 +560,7 @@ pub fn save_document_in(
         target_path
     };
 
-    let mtime_ms = fs::metadata(&final_path)
-        .and_then(|m| m.modified())
-        .map(|t| {
-            t.duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0)
-        })
-        .unwrap_or(0);
+    let mtime_ms = system_time_to_ms(fs::metadata(&final_path).and_then(|m| m.modified()));
 
     Ok(SaveResult {
         full_path: final_path.to_string_lossy().into_owned(),
@@ -549,19 +572,7 @@ pub fn allocate_blank_filename_in(
     storage_dir: &Path,
     now: DateTime<Local>,
 ) -> Result<DocumentTarget, AppError> {
-    if !storage_dir.exists() || !storage_dir.is_dir() {
-        return Err(AppError::new(
-            ErrorCode::DIR_NOT_FOUND,
-            format!("存储文件夹不存在: {}", storage_dir.display()),
-        ));
-    }
-
-    let canonical_dir = fs::canonicalize(storage_dir).map_err(|err| {
-        AppError::new(
-            ErrorCode::DIR_NOT_FOUND,
-            format!("无法解析存储文件夹路径: {}", err),
-        )
-    })?;
+    let canonical_dir = resolve_canonical_storage_dir(storage_dir)?;
 
     let stem = now.format("%Y%m%d-%H%M%S").to_string();
     let mut candidate = format!("{}.md", stem);
@@ -576,6 +587,149 @@ pub fn allocate_blank_filename_in(
     Ok(DocumentTarget {
         filename: candidate,
         full_path,
+    })
+}
+
+pub fn list_documents_in(storage_dir: &Path) -> Result<Vec<DocumentListItem>, AppError> {
+    let canonical_dir = resolve_canonical_storage_dir(storage_dir)?;
+    let entries = fs::read_dir(&canonical_dir).map_err(|err| {
+        AppError::new(
+            ErrorCode::FILE_READ_FAILED,
+            format!("无法读取存储文件夹 ({}): {}", canonical_dir.display(), err),
+        )
+    })?;
+
+    let mut items = Vec::new();
+    for entry_res in entries {
+        let Ok(entry) = entry_res else { continue };
+        let Some(filename) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if filename.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("md")) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_dir() {
+            continue;
+        }
+
+        let mtime_ms = if meta.file_type().is_symlink() {
+            let Ok(canonical_target) = fs::canonicalize(&path) else {
+                continue;
+            };
+            if canonical_target.parent() != Some(&canonical_dir) {
+                continue;
+            }
+            let Ok(target_meta) = fs::metadata(&canonical_target) else {
+                continue;
+            };
+            if target_meta.is_dir() {
+                continue;
+            }
+            system_time_to_ms(target_meta.modified())
+        } else if meta.is_file() {
+            system_time_to_ms(meta.modified())
+        } else {
+            continue;
+        };
+
+        items.push(DocumentListItem {
+            full_path: canonical_dir.join(&filename).to_string_lossy().into_owned(),
+            filename,
+            mtime_ms,
+        });
+    }
+
+    items.sort_by(|a, b| {
+        b.mtime_ms
+            .cmp(&a.mtime_ms)
+            .then_with(|| a.filename.cmp(&b.filename))
+    });
+    Ok(items)
+}
+
+pub fn read_document_in(storage_dir: &Path, raw_path: &str) -> Result<DocumentContent, AppError> {
+    precheck_doc_path(raw_path)?;
+    let canonical_dir = resolve_canonical_storage_dir(storage_dir)?;
+    let (target_path, _stem) = validate_doc_path(raw_path, &canonical_dir)?;
+
+    let link_meta = fs::symlink_metadata(&target_path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            AppError::new(
+                ErrorCode::FILE_NOT_FOUND,
+                format!("文档不存在: {}", target_path.display()),
+            )
+        } else {
+            AppError::new(
+                ErrorCode::FILE_READ_FAILED,
+                format!("无法读取文档信息 ({}): {}", target_path.display(), err),
+            )
+        }
+    })?;
+
+    if link_meta.file_type().is_dir() {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "目标路径是一个文件夹",
+        ));
+    }
+
+    if link_meta.file_type().is_symlink() {
+        let canonical_target = fs::canonicalize(&target_path).map_err(|_| {
+            AppError::new(ErrorCode::INVALID_PATH, "文档符号链接无效或已损坏")
+        })?;
+        if canonical_target.parent() != Some(&canonical_dir) {
+            return Err(AppError::new(
+                ErrorCode::INVALID_PATH,
+                "文档符号链接超出当前存储文件夹范围",
+            ));
+        }
+        let target_meta = fs::metadata(&canonical_target).map_err(|err| {
+            AppError::new(
+                ErrorCode::FILE_READ_FAILED,
+                format!("无法读取文档信息 ({}): {}", target_path.display(), err),
+            )
+        })?;
+        if target_meta.is_dir() {
+            return Err(AppError::new(
+                ErrorCode::INVALID_PATH,
+                "目标路径是一个文件夹",
+            ));
+        }
+    }
+
+    let content = fs::read_to_string(&target_path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            AppError::new(
+                ErrorCode::FILE_NOT_FOUND,
+                format!("文档不存在: {}", target_path.display()),
+            )
+        } else {
+            AppError::new(
+                ErrorCode::FILE_READ_FAILED,
+                format!("读取文档失败 ({}): {}", target_path.display(), err),
+            )
+        }
+    })?;
+
+    let mtime_ms = system_time_to_ms(fs::metadata(&target_path).and_then(|m| m.modified()));
+    let filename = target_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string();
+
+    Ok(DocumentContent {
+        filename,
+        full_path: target_path.to_string_lossy().into_owned(),
+        content,
+        mtime_ms,
     })
 }
 
@@ -956,5 +1110,91 @@ mod tests {
         let err = save_document_in(&missing_dir, &missing_target.to_string_lossy(), "hi", true)
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::DIR_NOT_FOUND);
+    }
+
+    #[test]
+    fn list_documents_sorts_by_mtime_desc_with_filename_tiebreak_and_filters_invalid_entries() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path().join("notes")).unwrap_or_else(|_| {
+            fs::create_dir_all(tmp.path().join("notes")).unwrap();
+            fs::canonicalize(tmp.path().join("notes")).unwrap()
+        });
+        let outside = tmp.path().join("outside.md");
+        fs::write(&outside, "# outside").unwrap();
+
+        // Hidden, non-md, subdirectory ending in .md, dangling symlink, escaping symlink
+        fs::write(dir.join(".hidden.md"), "hidden").unwrap();
+        fs::write(dir.join("readme.txt"), "txt").unwrap();
+        fs::create_dir_all(dir.join("folder.md")).unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("does-not-exist.md"), dir.join("dangling.md")).unwrap();
+            std::os::unix::fs::symlink(&outside, dir.join("escape.md")).unwrap();
+        }
+
+        let older = dir.join("20261213-100000.md");
+        let newer = dir.join("20261213-120000.md");
+        fs::write(&older, "# older").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&newer, "# newer").unwrap();
+
+        let list = list_documents_in(&dir).unwrap();
+        let names: Vec<&str> = list.iter().map(|d| d.filename.as_str()).collect();
+        assert_eq!(names, vec!["20261213-120000.md", "20261213-100000.md"]);
+        assert!(list[0].mtime_ms >= list[1].mtime_ms);
+    }
+
+    #[test]
+    fn read_document_returns_utf8_content_and_rejects_bad_paths_or_encoding() {
+        let tmp = TempDir::new().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+        let doc = dir.join("20261213-170000.md");
+        fs::write(&doc, "# 标题\n\n正文").unwrap();
+
+        let loaded = read_document_in(&dir, &doc.to_string_lossy()).unwrap();
+        assert_eq!(loaded.filename, "20261213-170000.md");
+        assert_eq!(loaded.full_path, doc.to_string_lossy());
+        assert_eq!(loaded.content, "# 标题\n\n正文");
+
+        let missing = dir.join("missing.md");
+        assert_eq!(
+            read_document_in(&dir, &missing.to_string_lossy())
+                .unwrap_err()
+                .code,
+            ErrorCode::FILE_NOT_FOUND
+        );
+
+        let non_utf8 = dir.join("bad-utf8.md");
+        fs::write(&non_utf8, [0xff, 0xfe, 0xfd]).unwrap();
+        assert_eq!(
+            read_document_in(&dir, &non_utf8.to_string_lossy())
+                .unwrap_err()
+                .code,
+            ErrorCode::FILE_READ_FAILED
+        );
+
+        #[cfg(unix)]
+        {
+            let dangling = dir.join("dangling.md");
+            std::os::unix::fs::symlink(dir.join("absent.md"), &dangling).unwrap();
+            assert_eq!(
+                read_document_in(&dir, &dangling.to_string_lossy())
+                    .unwrap_err()
+                    .code,
+                ErrorCode::INVALID_PATH
+            );
+        }
+
+        for bad in [
+            "../secret.md",
+            &dir.join(".hidden.md").to_string_lossy(),
+            "/tmp/outside.md",
+        ] {
+            assert_eq!(
+                read_document_in(&dir, bad).unwrap_err().code,
+                ErrorCode::INVALID_PATH
+            );
+        }
     }
 }

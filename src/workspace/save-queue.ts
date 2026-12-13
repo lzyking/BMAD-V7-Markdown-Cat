@@ -27,6 +27,7 @@ export interface SaveQueueController {
   flush(): Promise<boolean>;
   retryWithStorageDir(newStorageDir: string): Promise<boolean>;
   resetDocument(fullPath: string): void;
+  loadExistingDocument(fullPath: string, content: string): void;
   needsFlush(): boolean;
   getState(): SaveQueueState;
   getFullPath(): string;
@@ -224,6 +225,19 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueueController 
       hasWrittenToDisk = false;
       needsExclusivePlacement = true;
       state = "BlankNew";
+      lastErrorMessage = null;
+      emit();
+    },
+
+    loadExistingDocument(fullPath: string, content: string) {
+      clearDebounce();
+      currentFullPath = fullPath;
+      latestContent = content;
+      docGeneration += 1;
+      lastSavedGeneration = docGeneration;
+      hasWrittenToDisk = true;
+      needsExclusivePlacement = false;
+      state = "Saved";
       lastErrorMessage = null;
       emit();
     },

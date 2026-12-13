@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
+import { undo } from "@codemirror/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHistoryModal, formatRelativeTime } from "./components/history-modal";
 import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
 import { createMarkdownPreview, isSafeUri } from "./preview/markdown-preview";
 import { clampSplitRatio, createSplitResizer } from "./workspace/split-resizer";
 import { createSaveQueue } from "./workspace/save-queue";
-import type { HostIpcClient, StorageConfig, WorkspaceInitPayload } from "./ipc/client";
+import type {
+  DocumentContent,
+  DocumentListItem,
+  HostIpcClient,
+  StorageConfig,
+  WorkspaceInitPayload,
+} from "./ipc/client";
 
 function makeRoot(): HTMLElement {
   document.body.innerHTML = `<div id="app"></div>`;
@@ -34,6 +42,13 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
       full_path: path,
       mtime_ms: Date.now(),
     })),
+    listDocuments: vi.fn<() => Promise<DocumentListItem[]>>().mockResolvedValue([]),
+    readDocument: vi.fn<(path: string) => Promise<DocumentContent>>().mockResolvedValue({
+      filename: "20261213-154800.md",
+      full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+      content: "",
+      mtime_ms: Date.now(),
+    }),
     reportUiReady: vi.fn().mockResolvedValue(42),
     ...overrides,
   };
@@ -525,6 +540,347 @@ describe("save-queue & recovery (E01-REQ-09 / 10 / 11)", () => {
     expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
       "存储路径: /Users/alice/NewNotes"
     );
+
+    runtime.destroy();
+  });
+});
+
+describe("topbar New, Quick-Open History, and Path Switch (E01-REQ-12 / 13 / 14)", () => {
+  it("E01-REQ-12: flushes dirty doc on #newBtn / Cmd+N, clears undo stack, and aborts on flush failure", async () => {
+    const root = makeRoot();
+    const allocateBlankFilename = vi
+      .fn()
+      .mockResolvedValueOnce({
+        filename: "20261213-160000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-160000.md",
+      })
+      .mockResolvedValueOnce({
+        filename: "20261213-160500.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-160500.md",
+      })
+      .mockResolvedValueOnce({
+        filename: "20261213-161000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-161000.md",
+      });
+
+    const saveDocument = vi
+      .fn()
+      .mockResolvedValueOnce({
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-160000.md",
+        mtime_ms: 1000,
+      })
+      .mockRejectedValueOnce({
+        code: "DIR_NOT_WRITABLE",
+        message: "目录只读",
+      });
+
+    const client = makeClient({ allocateBlankFilename, saveDocument });
+    const runtime = await bootstrapWorkspace(root, client);
+
+    const newBtn = root.querySelector<HTMLButtonElement>("#newBtn")!;
+    const historyBtn = root.querySelector<HTMLButtonElement>("#historyBtn")!;
+    const pathBtn = root.querySelector<HTMLButtonElement>("#pathBtn")!;
+    expect(newBtn.disabled).toBe(false);
+    expect(historyBtn.disabled).toBe(false);
+    expect(pathBtn.disabled).toBe(false);
+
+    runtime.editor!.setValue("# First note");
+    newBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+    expect(saveDocument).toHaveBeenCalledWith(
+      "/Users/alice/Documents/MarkdownCat/20261213-160000.md",
+      "# First note",
+      true
+    );
+    expect(root.querySelector("#docName")!.textContent).toBe("20261213-160500.md");
+    expect(runtime.editor!.getValue()).toBe("");
+    expect(root.querySelector("#previewPane")!.textContent).toBe("");
+    // Undo stack must be cleared on programmatic document reset
+    expect(undo(runtime.editor!.view)).toBe(false);
+    expect(runtime.editor!.getValue()).toBe("");
+
+    // Now make second doc dirty, fail flush on Cmd+N -> must abort switch and keep dirty doc
+    runtime.editor!.setValue("# Keep me on failure");
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(root.querySelector("#docName")!.textContent).toBe("20261213-160500.md");
+    expect(runtime.editor!.getValue()).toBe("# Keep me on failure");
+    expect(root.querySelector("#savePill")!.classList.contains("failed")).toBe(true);
+
+    runtime.destroy();
+  });
+
+  it("E01-REQ-13: Quick-Open History filters, navigates via keyboard, flushes before load, and handles empty/no-match/errors", async () => {
+    const root = makeRoot();
+    const now = Date.now();
+    const docs: DocumentListItem[] = [
+      {
+        filename: "20261213-140000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-140000.md",
+        mtime_ms: now - 3_600_000,
+      },
+      {
+        filename: "20261213-150000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-150000.md",
+        mtime_ms: now + 5000, // future clock skew -> 刚刚
+      },
+    ];
+
+    const listDocuments = vi
+      .fn<() => Promise<DocumentListItem[]>>()
+      .mockResolvedValueOnce([]) // 1st open: empty dir
+      .mockResolvedValueOnce(docs) // 2nd open: 2 docs
+      .mockResolvedValueOnce(docs); // 3rd open: same-doc no-op check
+
+    const readDocument = vi
+      .fn<(path: string) => Promise<DocumentContent>>()
+      .mockRejectedValueOnce({
+        code: "FILE_READ_FAILED",
+        message: "读取文档失败: 非 UTF-8",
+      })
+      .mockResolvedValueOnce({
+        filename: "20261213-140000.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-140000.md",
+        content: "# Loaded From History",
+        mtime_ms: now - 3_600_000,
+      });
+
+    const client = makeClient({ listDocuments, readDocument });
+    const runtime = await bootstrapWorkspace(root, client);
+
+    // 1. Empty state
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    const historyScrim = root.querySelector<HTMLElement>("#historyScrim")!;
+    const searchInput = root.querySelector<HTMLInputElement>("#historySearchInput")!;
+    const listEl = root.querySelector<HTMLElement>("#historyList")!;
+    expect(historyScrim.classList.contains("open")).toBe(true);
+    expect(listEl.textContent).toContain("当前存储目录还没有历史笔记");
+
+    // Esc closes modal
+    historyScrim.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(historyScrim.classList.contains("open")).toBe(false);
+
+    // 2. Open with 2 docs, verify mtime desc sorting & relative time, filter, clear search, keyboard nav
+    root.querySelector<HTMLButtonElement>("#historyBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const rows = Array.from(listEl.querySelectorAll<HTMLElement>(".history-item"));
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector(".history-name")!.textContent).toBe("20261213-150000.md");
+    expect(rows[0].querySelector(".history-time")!.textContent).toBe("刚刚");
+    expect(rows[1].querySelector(".history-name")!.textContent).toBe("20261213-140000.md");
+
+    // No-match filter + clear search
+    searchInput.value = "nonexistent";
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(listEl.textContent).toContain("未找到匹配「nonexistent」的文档");
+    root.querySelector<HTMLButtonElement>("#historyClearSearchBtn")!.click();
+    expect(listEl.querySelectorAll(".history-item")).toHaveLength(2);
+
+    // IME composing Enter should be ignored
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })
+    );
+    expect(readDocument).not.toHaveBeenCalled();
+
+    // Dirty current doc, ArrowDown to 2nd item, Enter -> readDocument fails first -> inline error, keeps dirty doc
+    runtime.editor!.setValue("# Dirty before history open");
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+    );
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(client.saveDocument).toHaveBeenCalledWith(
+      "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+      "# Dirty before history open",
+      true
+    );
+    expect(historyScrim.classList.contains("open")).toBe(true);
+    expect(root.querySelector("#historyError")!.textContent).toContain("非 UTF-8");
+    expect(runtime.editor!.getValue()).toBe("# Dirty before history open");
+
+    // Retry Enter -> succeeds, loads content, renders preview, clears undo stack, closes modal
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(historyScrim.classList.contains("open")).toBe(false);
+    expect(root.querySelector("#docName")!.textContent).toBe("20261213-140000.md");
+    expect(runtime.editor!.getValue()).toBe("# Loaded From History");
+    expect(root.querySelector("#previewPane")!.innerHTML).toContain("Loaded From History");
+    expect(undo(runtime.editor!.view)).toBe(false);
+
+    // 3. Re-open and select same clean doc -> closes without calling readDocument again
+    root.querySelector<HTMLButtonElement>("#historyBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+    );
+    historyScrim.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(historyScrim.classList.contains("open")).toBe(false);
+    expect(readDocument).toHaveBeenCalledTimes(2);
+
+    runtime.destroy();
+  });
+
+  it("E01-REQ-13: discards stale listDocuments response if closed before resolve", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+
+    let resolveList!: (items: DocumentListItem[]) => void;
+    const client = makeClient({
+      listDocuments: vi.fn(
+        () =>
+          new Promise<DocumentListItem[]>((res) => {
+            resolveList = res;
+          })
+      ),
+    });
+
+    const modal = createHistoryModal(container, {
+      client,
+      onSelect: vi.fn(),
+    });
+
+    const openPromise = modal.open();
+    expect(modal.isOpen()).toBe(true);
+    modal.close();
+    expect(modal.isOpen()).toBe(false);
+
+    resolveList([
+      {
+        filename: "stale.md",
+        full_path: "/tmp/stale.md",
+        mtime_ms: Date.now(),
+      },
+    ]);
+    await openPromise;
+
+    expect(container.querySelectorAll(".history-item")).toHaveLength(0);
+    expect(formatRelativeTime(Date.now() + 10_000, Date.now())).toBe("刚刚");
+    modal.destroy();
+  });
+
+  it("E01-REQ-14: flushes old dir before opening path switch modal, resets to BlankNew on confirm, and uses recovery mode on SaveFailed", async () => {
+    const root = makeRoot();
+    const saveDocument = vi
+      .fn()
+      .mockResolvedValueOnce({
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+        mtime_ms: 1000,
+      })
+      .mockRejectedValueOnce({
+        code: "DIR_NOT_WRITABLE",
+        message: "原目录不可写",
+      })
+      .mockResolvedValueOnce({
+        full_path: "/Users/alice/RecoveredNotes/20261213-170000.md",
+        mtime_ms: 2000,
+      });
+
+    const allocateBlankFilename = vi
+      .fn()
+      .mockResolvedValueOnce({
+        filename: "20261213-154800.md",
+        full_path: "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+      })
+      .mockResolvedValueOnce({
+        filename: "20261213-170000.md",
+        full_path: "/Users/alice/NewFolder/20261213-170000.md",
+      });
+
+    const validateAndSaveStorageDir = vi
+      .fn()
+      .mockResolvedValueOnce({
+        version: 1,
+        storage_dir: "/Users/alice/NewFolder",
+        split_ratio: 0.6,
+      })
+      .mockResolvedValueOnce({
+        version: 1,
+        storage_dir: "/Users/alice/RecoveredNotes",
+        split_ratio: 0.6,
+      });
+
+    const pickStorageDir = vi
+      .fn()
+      .mockResolvedValueOnce("/Users/alice/NewFolder")
+      .mockResolvedValueOnce("/Users/alice/RecoveredNotes");
+
+    const client = makeClient({
+      saveDocument,
+      allocateBlankFilename,
+      validateAndSaveStorageDir,
+      pickStorageDir,
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+
+    // 1. Dirty doc -> Cmd+, flushes in old dir BEFORE opening path modal, then switches to BlankNew
+    runtime.editor!.setValue("# Old folder doc");
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(saveDocument).toHaveBeenCalledWith(
+      "/Users/alice/Documents/MarkdownCat/20261213-154800.md",
+      "# Old folder doc",
+      true
+    );
+    const pathScrim = root.querySelector<HTMLElement>("#pathScrim")!;
+    expect(pathScrim.classList.contains("open")).toBe(true);
+
+    root.querySelector<HTMLButtonElement>("#browsePathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(pathScrim.classList.contains("open")).toBe(false);
+    expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
+      "存储路径: /Users/alice/NewFolder"
+    );
+    expect(root.querySelector("#docName")!.textContent).toBe("20261213-170000.md");
+    expect(runtime.editor!.getValue()).toBe("");
+    // No 0-byte write on switch
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+
+    // 2. Dirty doc -> pre-modal flush fails -> opens path modal in recovery mode and saves dirty doc to new dir
+    runtime.editor!.setValue("# Needs recovery");
+    root.querySelector<HTMLButtonElement>("#pathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(pathScrim.classList.contains("open")).toBe(true);
+    expect(root.querySelector("#pmError")!.textContent).toContain("原目录不可写");
+
+    root.querySelector<HTMLButtonElement>("#browsePathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(saveDocument).toHaveBeenLastCalledWith(
+      "/Users/alice/RecoveredNotes/20261213-170000.md",
+      "# Needs recovery",
+      true
+    );
+    expect(runtime.editor!.getValue()).toBe("# Needs recovery");
+    expect(root.querySelector("#saveText")!.textContent).toBe("已自动保存");
 
     runtime.destroy();
   });
