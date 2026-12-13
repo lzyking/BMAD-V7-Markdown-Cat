@@ -270,6 +270,28 @@ describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
 
     preview.destroy();
   });
+
+  it("renders GFM task lists (- [ ] / - [x]) as disabled checkboxes", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const preview = createMarkdownPreview(container);
+
+    preview.renderNow("- [ ] 待办一\n- [x] 已完成\n- [X] 大写完成\n- 普通列表");
+
+    const items = preview.getElement().querySelectorAll("li.task-list-item");
+    expect(items).toHaveLength(3);
+
+    const boxes = preview.getElement().querySelectorAll<HTMLInputElement>(
+      "input.task-list-item-checkbox"
+    );
+    expect(boxes).toHaveLength(3);
+    expect(boxes[0].disabled).toBe(true);
+    expect(boxes[0].checked).toBe(false);
+    expect(boxes[1].checked).toBe(true);
+    expect(boxes[2].checked).toBe(true);
+
+    preview.destroy();
+  });
 });
 
 describe("save-queue & recovery (E01-REQ-09 / 10 / 11)", () => {

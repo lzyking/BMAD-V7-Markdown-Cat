@@ -22,6 +22,54 @@ export function isSafeUri(rawUrl: string): boolean {
   return ALLOWED_SCHEMES.has(scheme);
 }
 
+const TASK_PREFIX_RE = /^\[([ xX])\](?:\s+|$)/;
+
+function installTaskListPlugin(md: InstanceType<typeof MarkdownIt>): void {
+  md.core.ruler.after("inline", "mc_task_lists", (state) => {
+    const tokens = state.tokens;
+    for (let i = 2; i < tokens.length; i += 1) {
+      const inlineToken = tokens[i];
+      const paraOpen = tokens[i - 1];
+      const listItemOpen = tokens[i - 2];
+
+      if (
+        inlineToken.type !== "inline" ||
+        paraOpen.type !== "paragraph_open" ||
+        listItemOpen.type !== "list_item_open"
+      ) {
+        continue;
+      }
+
+      const firstChild = inlineToken.children?.[0];
+      if (!firstChild || firstChild.type !== "text") continue;
+
+      const match = TASK_PREFIX_RE.exec(firstChild.content);
+      if (!match) continue;
+
+      const isChecked = match[1].toLowerCase() === "x";
+      firstChild.content = firstChild.content.slice(match[0].length);
+      inlineToken.content = inlineToken.content.slice(match[0].length);
+
+      const checkboxToken = new state.Token("task_checkbox", "input", 0);
+      checkboxToken.attrSet("type", "checkbox");
+      checkboxToken.attrSet("class", "task-list-item-checkbox");
+      checkboxToken.attrSet("disabled", "");
+      if (isChecked) {
+        checkboxToken.attrSet("checked", "");
+      }
+      inlineToken.children!.unshift(checkboxToken);
+
+      listItemOpen.attrJoin("class", "task-list-item");
+    }
+  });
+
+  md.renderer.rules.task_checkbox = (tokens, idx) => {
+    const token = tokens[idx];
+    const checked = token.attrGet("checked") !== null ? " checked" : "";
+    return `<input type="checkbox" class="task-list-item-checkbox" disabled${checked}> `;
+  };
+}
+
 const singletonMarkdownIt = new MarkdownIt({
   html: false,
   linkify: true,
@@ -29,6 +77,7 @@ const singletonMarkdownIt = new MarkdownIt({
 });
 
 singletonMarkdownIt.validateLink = isSafeUri;
+installTaskListPlugin(singletonMarkdownIt);
 
 export interface MarkdownPreviewController {
   scheduleRender(markdown: string): void;

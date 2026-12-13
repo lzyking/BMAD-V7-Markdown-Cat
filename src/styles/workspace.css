@@ -203,6 +203,17 @@ body,
   margin-top: 0.25em;
 }
 
+.markdown-preview li.task-list-item {
+  list-style: none;
+  margin-left: -1.35em;
+}
+
+.markdown-preview .task-list-item-checkbox {
+  margin: 0 0.45em 0 0;
+  vertical-align: middle;
+  accent-color: var(--mc-accent);
+}
+
 .markdown-preview a {
   color: var(--mc-accent);
   text-decoration: underline;
