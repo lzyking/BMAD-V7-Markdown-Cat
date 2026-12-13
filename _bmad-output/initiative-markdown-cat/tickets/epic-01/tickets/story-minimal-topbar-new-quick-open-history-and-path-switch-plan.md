@@ -3,7 +3,7 @@ title: 'Minimal topbar New, Quick-Open History, and path switch'
 type: feature
 ticket: '3'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '23ce808a4558383b6b31c3924f885d79db97d16a'
 route: full
 route_source: auto

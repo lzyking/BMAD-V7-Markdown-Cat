@@ -3,7 +3,7 @@ title: 'Dual-pane live editor, auto-naming, and atomic auto-save'
 type: feature
 ticket: '2'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: '777c61ca18beb159286aa08a9c0ba4edf9441d97'
 route: full
 route_source: auto

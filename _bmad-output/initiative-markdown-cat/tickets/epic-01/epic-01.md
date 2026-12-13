@@ -30,6 +30,7 @@ companions:
   - _bmad-output/initiative-markdown-cat/ux-system-markdown-cat/mockups/obsidian-workspace.html
   - _bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md
 refined: true
+status: done
 risk: medium
 ---
 

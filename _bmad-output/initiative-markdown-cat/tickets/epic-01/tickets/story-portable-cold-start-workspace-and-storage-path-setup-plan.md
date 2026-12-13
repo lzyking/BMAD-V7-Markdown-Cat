@@ -3,7 +3,7 @@ title: 'Portable cold-start workspace and storage path setup'
 type: feature
 ticket: '1'
 created: '2026-12-13'
-status: built
+status: done
 baseline_revision: 'c41e9b5bc42b0d2ac4244b4e3142d0070f65001a'
 route: full
 route_source: auto

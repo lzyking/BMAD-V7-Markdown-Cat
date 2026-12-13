@@ -798,6 +798,30 @@ mod tests {
     }
 
     #[test]
+    fn valid_existing_config_with_tilde_returns_is_dir_valid_true() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path();
+        let cfg_path = default_config_path(home);
+        let notes_dir = home.join("Notes");
+        fs::create_dir_all(&notes_dir).unwrap();
+
+        let cfg = StorageConfig {
+            version: 1,
+            storage_dir: "~/Notes".to_string(),
+            split_ratio: 0.6,
+            extra: BTreeMap::new(),
+        };
+        write_config_atomic(&cfg_path, &cfg).unwrap();
+
+        let res = init_workspace_at(&cfg_path, home).unwrap();
+        assert!(res.is_dir_valid);
+        assert!(res.validation_error.is_none());
+        let loaded = res.config.expect("expected valid config");
+        assert_eq!(loaded.split_ratio, 0.6);
+        assert_eq!(loaded.storage_dir, "~/Notes");
+    }
+
+    #[test]
     fn read_only_folder_fails_probe_and_does_not_overwrite_config() {
         let tmp = TempDir::new().unwrap();
         let home = tmp.path();

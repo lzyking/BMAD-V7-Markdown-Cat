@@ -5,7 +5,7 @@ const ALLOWED_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i;
 
 export function isSafeUri(rawUrl: string): boolean {
   const compact = rawUrl.replace(/[\u0000-\u0020\u007f]+/g, "").trim();
-  if (!compact) return false;
+  if (!compact || compact.startsWith("//")) return false;
 
   const lower = compact.toLowerCase();
   if (lower.startsWith("data:")) {

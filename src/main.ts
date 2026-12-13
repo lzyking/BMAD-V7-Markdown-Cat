@@ -241,9 +241,9 @@ export async function bootstrapWorkspace(
     editor.focus();
   };
 
-  const resetToBlankNew = async () => {
+  const resetToBlankNew = async (preallocated?: Awaited<ReturnType<HostIpcClient["allocateBlankFilename"]>>) => {
     if (!saveQueue || !editor || !preview) return;
-    const target = await client.allocateBlankFilename();
+    const target = preallocated ?? (await client.allocateBlankFilename());
     saveQueue.resetDocument(target.full_path);
     editor.resetValue("");
     preview.renderNow("");
@@ -258,17 +258,22 @@ export async function bootstrapWorkspace(
         await unlockWorkspace(savedConfig);
         return;
       }
-      applyStorageConfig(savedConfig);
       if (pathModalMode === "recovery") {
+        applyStorageConfig(savedConfig);
         if (saveQueue) {
-          await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
+          const ok = await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
+          if (!ok) {
+            throw new Error(lastSaveError ?? "重新保存文档失败");
+          }
         }
         editor?.focus();
         return;
       }
       switchInProgress = true;
       try {
-        await resetToBlankNew();
+        const target = await client.allocateBlankFilename();
+        applyStorageConfig(savedConfig);
+        await resetToBlankNew(target);
       } finally {
         switchInProgress = false;
       }
@@ -281,8 +286,7 @@ export async function bootstrapWorkspace(
       if (!saveQueue || !editor || !preview) return;
       if (
         item.full_path === saveQueue.getFullPath() &&
-        !saveQueue.needsFlush() &&
-        saveQueue.getState() !== "SaveFailed"
+        saveQueue.getState() === "Saved"
       ) {
         return;
       }
@@ -328,14 +332,18 @@ export async function bootstrapWorkspace(
   const handleNewDocument = async () => {
     if (!canRunTopbarAction() || !saveQueue) return;
     switchInProgress = true;
+    let flushed = false;
     try {
-      const flushed = await saveQueue.flush();
+      flushed = await saveQueue.flush();
       if (!flushed) {
         return;
       }
       await resetToBlankNew();
     } finally {
       switchInProgress = false;
+      if (!flushed) {
+        openRecoveryModal();
+      }
     }
   };
 

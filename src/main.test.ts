@@ -234,6 +234,7 @@ describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
     expect(isSafeUri("vbscript:msgbox(1)")).toBe(false);
     expect(isSafeUri("data:text/html,<script>alert(1)</script>")).toBe(false);
     expect(isSafeUri("file:///etc/passwd")).toBe(false);
+    expect(isSafeUri("//evil.example/img.png")).toBe(false);
 
     preview.renderNow(
       [
@@ -611,6 +612,7 @@ describe("topbar New, Quick-Open History, and Path Switch (E01-REQ-12 / 13 / 14)
     expect(root.querySelector("#docName")!.textContent).toBe("20261213-160500.md");
     expect(runtime.editor!.getValue()).toBe("# Keep me on failure");
     expect(root.querySelector("#savePill")!.classList.contains("failed")).toBe(true);
+    expect(root.querySelector("#pathScrim")!.classList.contains("open")).toBe(true);
 
     runtime.destroy();
   });
@@ -881,6 +883,66 @@ describe("topbar New, Quick-Open History, and Path Switch (E01-REQ-12 / 13 / 14)
     );
     expect(runtime.editor!.getValue()).toBe("# Needs recovery");
     expect(root.querySelector("#saveText")!.textContent).toBe("已自动保存");
+
+    runtime.destroy();
+  });
+
+  it("E01-REQ-13 / E01-REQ-14: aborts history open when flush fails and keeps recovery modal open when retry fails", async () => {
+    const root = makeRoot();
+    const readDocument = vi.fn();
+    const saveDocument = vi
+      .fn()
+      .mockRejectedValue({
+        code: "DIR_NOT_WRITABLE",
+        message: "写入被拒绝",
+      });
+    const client = makeClient({
+      listDocuments: vi.fn().mockResolvedValue([
+        {
+          filename: "20261213-140000.md",
+          full_path: "/Users/alice/Documents/MarkdownCat/20261213-140000.md",
+          mtime_ms: Date.now() - 1000,
+        },
+      ]),
+      readDocument,
+      saveDocument,
+      validateAndSaveStorageDir: vi.fn().mockResolvedValue({
+        version: 1,
+        storage_dir: "/Users/alice/StillBroken",
+        split_ratio: 0.5,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+    runtime.editor!.setValue("# Unsaved dirty content");
+
+    // Open history and try to switch -> flush fails -> readDocument not called, inline error shown
+    root.querySelector<HTMLButtonElement>("#historyBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    root
+      .querySelector<HTMLElement>("#historyScrim")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(readDocument).not.toHaveBeenCalled();
+    expect(root.querySelector("#historyScrim")!.classList.contains("open")).toBe(true);
+    expect(root.querySelector("#historyError")!.textContent).toContain("写入被拒绝");
+    expect(runtime.editor!.getValue()).toBe("# Unsaved dirty content");
+
+    // Close history, open recovery modal via failed save pill, confirm still-failing dir -> modal stays open with error
+    root
+      .querySelector<HTMLElement>("#historyScrim")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    root.querySelector<HTMLElement>("#savePill")!.click();
+    const pathScrim = root.querySelector<HTMLElement>("#pathScrim")!;
+    expect(pathScrim.classList.contains("open")).toBe(true);
+
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(pathScrim.classList.contains("open")).toBe(true);
+    expect(root.querySelector("#pmError")!.textContent).toContain("写入被拒绝");
+    expect(runtime.editor!.getValue()).toBe("# Unsaved dirty content");
 
     runtime.destroy();
   });
