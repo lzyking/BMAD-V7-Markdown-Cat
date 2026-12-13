@@ -496,6 +496,107 @@ body,
   font-weight: 600;
 }
 
+/* Slash Command Popover */
+.slash-popover {
+  position: fixed;
+  width: 268px;
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-strong);
+  border-radius: var(--mc-radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  padding: 4px;
+  z-index: 40;
+  display: none;
+}
+
+.slash-popover.open {
+  display: block;
+}
+
+.slash-header {
+  font-size: 10px;
+  color: var(--mc-fg-subtle);
+  padding: 4px 8px 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.slash-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.slash-item {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: var(--mc-font-ui);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: var(--mc-radius-sm);
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--mc-fg-primary);
+}
+
+.slash-item:hover,
+.slash-item.active {
+  background: var(--mc-accent-tint);
+}
+
+.slash-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slash-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-bg-hover);
+  color: var(--mc-accent);
+  font-family: var(--mc-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.slash-hint {
+  font-family: var(--mc-font-mono);
+  font-size: 11px;
+  color: var(--mc-fg-muted);
+}
+
+.slash-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--mc-fg-muted);
+  text-align: center;
+}
+
+.slash-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--mc-border-hairline);
+  font-size: 11px;
+  color: var(--mc-fg-muted);
+  cursor: pointer;
+}
+
+.slash-footer:hover {
+  color: var(--mc-fg-primary);
+}
+
 /* Blocking Storage Path Modal */
 .scrim {
   position: fixed;

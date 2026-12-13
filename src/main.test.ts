@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { undo } from "@codemirror/commands";
+import { indentMore, undo } from "@codemirror/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHistoryModal, formatRelativeTime } from "./components/history-modal";
+import { createSlashPopover } from "./components/slash-popover";
 import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
 import { createMarkdownPreview, isSafeUri } from "./preview/markdown-preview";
+import {
+  SLASH_COMMANDS,
+  filterSlashCommands,
+  matchSlashTrigger,
+} from "./workspace/slash-commands";
 import { clampSplitRatio, createSplitResizer } from "./workspace/split-resizer";
 import { createSaveQueue } from "./workspace/save-queue";
 import { createSyncScrollController } from "./workspace/sync-scroll";
@@ -16,6 +22,15 @@ import type {
   StorageConfig,
   WorkspaceInitPayload,
 } from "./ipc/client";
+
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () =>
+    ({
+      length: 0,
+      item: () => null,
+      [Symbol.iterator]: function* () {},
+    }) as unknown as DOMRectList;
+}
 
 function makeRoot(): HTMLElement {
   document.body.innerHTML = `<div id="app"></div>`;
@@ -1273,6 +1288,325 @@ describe("theme-manager, theme-popover, and persistence isolation (E02-REQ-09..1
     await runtime.saveQueue!.flush();
     expect(savePill.classList.contains("failed")).toBe(false);
     expect(saveText.textContent).toBe("已自动保存");
+
+    runtime.destroy();
+  });
+});
+
+describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OKR-4)", () => {
+  it("matches line-start/whitespace '/', suppresses URLs/paths, and filters 13 commands case-insensitively", () => {
+    expect(SLASH_COMMANDS).toHaveLength(13);
+
+    expect(matchSlashTrigger("/", 1)).toEqual({ query: "", matchStartInLine: 0 });
+    expect(matchSlashTrigger("hello /to", 9)).toEqual({ query: "to", matchStartInLine: 6 });
+    expect(matchSlashTrigger("\t/H2", 4)).toEqual({ query: "H2", matchStartInLine: 1 });
+    expect(matchSlashTrigger("/待办", 3)).toEqual({ query: "待办", matchStartInLine: 0 });
+
+    // URL and file path suppression (E02-REQ-02)
+    expect(matchSlashTrigger("https://example.com", 8)).toBeNull();
+    expect(matchSlashTrigger("https://example.com/path", 20)).toBeNull();
+    expect(matchSlashTrigger("src/main", 8)).toBeNull();
+    expect(matchSlashTrigger("a/b", 3)).toBeNull();
+
+    // Case-insensitive filtering
+    expect(filterSlashCommands("")).toHaveLength(13);
+    expect(filterSlashCommands("TO").map((c) => c.id)).toEqual(["todo"]);
+    expect(filterSlashCommands("标题").map((c) => c.id)).toEqual(["h1", "h2", "h3", "h4"]);
+    expect(filterSlashCommands("nonexistent")).toEqual([]);
+  });
+
+  it("opens on '/', navigates with wraparound, inserts via Enter or click, renders task checkbox, and preserves CM6 undo", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+    const runtime = await bootstrapWorkspace(root, client);
+    const view = runtime.editor!.view;
+    const popover = root.querySelector<HTMLElement>("#slashPopover")!;
+    const preview = root.querySelector<HTMLElement>("#previewPane")!;
+
+    // Type '/' at line start -> 13 items, first item ('标题 1') active
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/" },
+      selection: { anchor: 1 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(popover.querySelectorAll(".slash-item")).toHaveLength(13);
+    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("h1");
+
+    // ArrowUp wraps to last item ('link'), ArrowDown wraps back to 'h1'
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+    );
+    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("link");
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+    );
+    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("h1");
+
+    // Filter with '/to' -> 'todo' active -> Enter inserts '- [ ] '
+    view.dispatch({
+      changes: { from: 1, to: 1, insert: "to" },
+      selection: { anchor: 3 },
+      userEvent: "input.type",
+    });
+    expect(popover.querySelectorAll(".slash-item")).toHaveLength(1);
+    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("todo");
+
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+    expect(popover.classList.contains("open")).toBe(false);
+    expect(runtime.editor!.getValue()).toBe("- [ ] ");
+    expect(view.state.selection.main.head).toBe(6);
+
+    // Preview renders task checkbox
+    runtime.preview!.renderNow(runtime.editor!.getValue());
+    expect(preview.querySelector('input[type="checkbox"]')).not.toBeNull();
+
+    // CM6 undo reverts '- [ ] ' back to '/to' without reopening slash popover
+    expect(undo(view)).toBe(true);
+    expect(runtime.editor!.getValue()).toBe("/to");
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Click insertion also works and sets paired-syntax caret placement
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/code" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    const codeItem = popover.querySelector<HTMLButtonElement>('.slash-item[data-cmd-id="code"]')!;
+    codeItem.click();
+    expect(runtime.editor!.getValue()).toBe("```\n\n```");
+    expect(view.state.selection.main.head).toBe(4);
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Link paired-syntax selects placeholder text '链接文字'
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/link" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    popover.querySelector<HTMLButtonElement>('.slash-item[data-cmd-id="link"]')!.click();
+    expect(runtime.editor!.getValue()).toBe("[链接文字](https://)");
+    expect(view.state.selection.main.from).toBe(1);
+    expect(view.state.selection.main.to).toBe(5);
+
+    runtime.destroy();
+  });
+
+  it("handles empty match -> extra char auto-close -> backspace recovery, Esc lock across earlier edits, and Backspace over '/'", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+    const runtime = await bootstrapWorkspace(root, client);
+    const view = runtime.editor!.view;
+    const popover = root.querySelector<HTMLElement>("#slashPopover")!;
+
+    // /to -> /tox shows empty hint -> /toxz closes preserving raw text
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/to" },
+      selection: { anchor: 3 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+
+    view.dispatch({
+      changes: { from: 3, to: 3, insert: "x" },
+      selection: { anchor: 4 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(popover.querySelector(".slash-empty")?.textContent).toBe(
+      "无匹配语法，继续输入将关闭"
+    );
+
+    view.dispatch({
+      changes: { from: 4, to: 4, insert: "z" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+    expect(runtime.editor!.getValue()).toBe("/toxz");
+
+    // Backspace back to '/to' recovers popover
+    view.dispatch({
+      changes: { from: 3, to: 5, insert: "" },
+      selection: { anchor: 3 },
+      userEvent: "delete.backward",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(popover.querySelectorAll(".slash-item")).toHaveLength(1);
+
+    // Esc closes preserving raw text and locks dismissedFrom even after earlier-doc edits
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    );
+    expect(popover.classList.contains("open")).toBe(false);
+    expect(runtime.editor!.getValue()).toBe("/to");
+
+    // Edit earlier in the doc (insert "head\n" at 0, shifting "/to" to index 5..8)
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "head\n" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Type 'd' on '/to' -> '/tod' must NOT reopen
+    view.dispatch({
+      changes: { from: 8, to: 8, insert: "d" },
+      selection: { anchor: 9 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Triggering a different '/' token on a new line opens normally
+    view.dispatch({
+      changes: { from: 9, to: 9, insert: "\n/" },
+      selection: { anchor: 11 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+
+    // Backspace over '/' closes popover
+    view.dispatch({
+      changes: { from: 10, to: 11, insert: "" },
+      selection: { anchor: 10 },
+      userEvent: "delete.backward",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+
+    runtime.destroy();
+  });
+
+  it("ignores setValue, non-collapsed selection, URLs, IME composing, and preserves Tab indentation", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+    const runtime = await bootstrapWorkspace(root, client);
+    const view = runtime.editor!.view;
+    const popover = root.querySelector<HTMLElement>("#slashPopover")!;
+
+    // Programmatic setValue must not trigger popover
+    runtime.editor!.setValue("/to");
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Non-collapsed selection must not trigger popover
+    view.dispatch({
+      changes: { from: 0, to: 3, insert: "/to" },
+      selection: { anchor: 0, head: 3 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Typing URL must not trigger popover
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "https://example.com" },
+      selection: { anchor: 19 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(false);
+
+    // Tab indentation still works when slash popover is closed
+    runtime.editor!.resetValue("item");
+    view.dispatch({ selection: { anchor: 4 } });
+    expect(indentMore(view)).toBe(true);
+    expect(runtime.editor!.getValue()).toBe("  item");
+
+    // IME composing (view.composing = true) suppresses slash keymap
+    runtime.editor!.resetValue("");
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "/to" },
+      selection: { anchor: 3 },
+      userEvent: "input.type",
+    });
+    expect(popover.classList.contains("open")).toBe(true);
+
+    Object.defineProperty(view, "composing", { get: () => true, configurable: true });
+    const enterDuringIme = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(enterDuringIme, "isComposing", { value: true });
+    view.contentDOM.dispatchEvent(enterDuringIme);
+    // Popover must remain open and '/to' must NOT be replaced with '- [ ] ' during IME
+    expect(popover.classList.contains("open")).toBe(true);
+    expect(runtime.editor!.getValue()).not.toContain("- [ ] ");
+
+    runtime.destroy();
+  });
+
+  it("flips above caret, clamps horizontally, and caps maxHeight on small viewports (E02-REQ-05)", () => {
+    const root = makeRoot();
+    let geo = {
+      viewportWidth: 1000,
+      viewportHeight: 600,
+      topbarHeight: 34,
+      statusbarHeight: 24,
+      popoverWidth: 268,
+      popoverHeight: 320,
+      chromeHeight: 56,
+    };
+
+    const controller = createSlashPopover(root, {
+      onSelect: vi.fn(),
+      readGeometry: () => geo,
+    });
+    const popover = root.querySelector<HTMLElement>("#slashPopover")!;
+    const list = root.querySelector<HTMLElement>("#slashList")!;
+
+    // Near bottom (caretBottom = 560, statusbar at 576) & near right edge (left = 900)
+    controller.open([...SLASH_COMMANDS], { top: 540, bottom: 560, left: 900 });
+    expect(popover.classList.contains("open")).toBe(true);
+    // Flips above caret: 540 - 320 - 4 = 216
+    expect(popover.style.top).toBe("216px");
+    // Clamps horizontally: 1000 - 268 - 8 = 724
+    expect(popover.style.left).toBe("724px");
+
+    // Small viewport (vh = 200, vw = 250 < 284): maxHeight = max(120, 200 - 34 - 24 - 8) = 134
+    geo = {
+      ...geo,
+      viewportWidth: 250,
+      viewportHeight: 200,
+    };
+    controller.reposition({ top: 100, bottom: 120, left: 100 });
+    expect(popover.style.maxHeight).toBe("134px");
+    expect(list.style.maxHeight).toBe("78px");
+    expect(popover.style.left).toBe("8px");
+
+    controller.destroy();
+  });
+
+  it("updates 10,000-char document via replaceRange and renders preview within 30 ms (OKR-4)", async () => {
+    const root = makeRoot();
+    const client = makeClient();
+    const runtime = await bootstrapWorkspace(root, client);
+
+    const baseDoc = `${"# 标题\n\n这是一段用于性能基准测试的正文内容。\n\n".repeat(400)}`;
+    expect(baseDoc.length).toBeGreaterThan(10000);
+    runtime.editor!.resetValue(baseDoc);
+
+    const insertPos = baseDoc.length;
+    runtime.editor!.view.dispatch({
+      changes: { from: insertPos, to: insertPos, insert: "/to" },
+      selection: { anchor: insertPos + 3 },
+      userEvent: "input.type",
+    });
+
+    const start = performance.now();
+    runtime.editor!.replaceRange(insertPos, insertPos + 3, "- [ ] ", {
+      anchor: insertPos + 6,
+    });
+    runtime.preview!.renderNow(runtime.editor!.getValue());
+    const elapsed = performance.now() - start;
+
+    expect(elapsed).toBeLessThanOrEqual(30);
+    expect(
+      root.querySelector<HTMLElement>("#previewPane")!.querySelector('input[type="checkbox"]')
+    ).not.toBeNull();
 
     runtime.destroy();
   });

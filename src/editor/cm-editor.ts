@@ -1,4 +1,4 @@
-import { EditorState } from "@codemirror/state";
+import { EditorState, Prec, Transaction } from "@codemirror/state";
 import {
   EditorView,
   highlightActiveLine,
@@ -6,16 +6,21 @@ import {
   keymap,
   lineNumbers,
   placeholder,
+  type ViewUpdate,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
+
+export type SlashNavigationKey = "ArrowUp" | "ArrowDown" | "Enter" | "Escape";
 
 export interface MarkdownEditorOptions {
   initialDoc?: string;
   placeholderText?: string;
   onChange: (content: string) => void;
+  onUpdate?: (update: ViewUpdate) => void;
+  onSlashKey?: (key: SlashNavigationKey, view: EditorView) => boolean;
 }
 
 export interface MarkdownEditorController {
@@ -23,6 +28,12 @@ export interface MarkdownEditorController {
   getValue(): string;
   setValue(content: string): void;
   resetValue(content: string): void;
+  replaceRange(
+    from: number,
+    to: number,
+    insert: string,
+    selection?: { anchor: number; head?: number }
+  ): void;
   focus(): void;
   destroy(): void;
 }
@@ -101,11 +112,44 @@ export function createMarkdownEditor(
     EditorView.lineWrapping,
     mcEditorTheme,
     placeholder(options.placeholderText ?? "开始写作…"),
+    Prec.highest(
+      keymap.of([
+        {
+          key: "ArrowUp",
+          run: (view) => {
+            if (view.composing) return false;
+            return options.onSlashKey?.("ArrowUp", view) ?? false;
+          },
+        },
+        {
+          key: "ArrowDown",
+          run: (view) => {
+            if (view.composing) return false;
+            return options.onSlashKey?.("ArrowDown", view) ?? false;
+          },
+        },
+        {
+          key: "Enter",
+          run: (view) => {
+            if (view.composing) return false;
+            return options.onSlashKey?.("Enter", view) ?? false;
+          },
+        },
+        {
+          key: "Escape",
+          run: (view) => {
+            if (view.composing) return false;
+            return options.onSlashKey?.("Escape", view) ?? false;
+          },
+        },
+      ])
+    ),
     keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         options.onChange(update.state.doc.toString());
       }
+      options.onUpdate?.(update);
     }),
   ];
 
@@ -125,6 +169,7 @@ export function createMarkdownEditor(
     setValue: (content: string) => {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: content },
+        annotations: Transaction.userEvent.of("setValue"),
       });
     },
     resetValue: (content: string) => {
@@ -134,6 +179,15 @@ export function createMarkdownEditor(
           extensions,
         })
       );
+    },
+    replaceRange: (from, to, insert, selection) => {
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: selection
+          ? { anchor: selection.anchor, head: selection.head ?? selection.anchor }
+          : { anchor: from + insert.length },
+        annotations: isolateHistory.of("full"),
+      });
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

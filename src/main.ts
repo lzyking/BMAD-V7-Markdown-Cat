@@ -1,8 +1,11 @@
 import "./styles/tokens.css";
 import "./styles/workspace.css";
 
+import { MapMode } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { createHistoryModal } from "./components/history-modal";
 import { createPathModal } from "./components/path-modal";
+import { createSlashPopover, type SlashAnchorCoords } from "./components/slash-popover";
 import { createThemePopover } from "./components/theme-popover";
 import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
@@ -16,6 +19,7 @@ import { createMarkdownPreview, type MarkdownPreviewController } from "./preview
 import { createSaveQueue, type SaveQueueController, type SaveStatusSnapshot } from "./workspace/save-queue";
 import { createSplitResizer, type SplitResizerController } from "./workspace/split-resizer";
 import { createSyncScrollController, type SyncScrollController } from "./workspace/sync-scroll";
+import { filterSlashCommands, matchSlashTrigger } from "./workspace/slash-commands";
 import {
   applyThemeToDocument,
   getThemePreset,
@@ -301,6 +305,61 @@ export async function bootstrapWorkspace(
     },
   });
 
+  let slashMatchRange: { from: number; to: number } | null = null;
+  let dismissedFrom: number | null = null;
+  let lastEmptyQuery: string | null = null;
+  let editorScrollHandler: (() => void) | null = null;
+
+  const getCaretAnchor = (view: EditorView, pos: number): SlashAnchorCoords => {
+    let coords: ReturnType<EditorView["coordsAtPos"]> = null;
+    try {
+      coords = view.coordsAtPos(pos);
+    } catch {
+      coords = null;
+    }
+    if (coords) {
+      return { top: coords.top, bottom: coords.bottom, left: coords.left };
+    }
+    const rect = view.dom.getBoundingClientRect();
+    return {
+      top: rect.top + 20,
+      bottom: rect.top + 40,
+      left: rect.left + 20,
+    };
+  };
+
+  const slashPopover = createSlashPopover(appShell, {
+    onSelect: (cmd) => {
+      if (!editor || !slashMatchRange) return;
+      const { from, to } = slashMatchRange;
+      const anchor = from + cmd.selection.anchorOffset;
+      const head =
+        cmd.selection.headOffset !== undefined ? from + cmd.selection.headOffset : anchor;
+      closeSlashPopover({ resetState: true });
+      editor.replaceRange(from, to, cmd.insert, { anchor, head });
+      editor.focus();
+    },
+    onDismiss: () => {
+      if (slashMatchRange) {
+        dismissedFrom = slashMatchRange.from;
+      }
+      slashMatchRange = null;
+      lastEmptyQuery = null;
+    },
+  });
+
+  function closeSlashPopover(opts?: { lockDismissed?: boolean; resetState?: boolean }) {
+    if (opts?.lockDismissed && slashMatchRange) {
+      dismissedFrom = slashMatchRange.from;
+    }
+    if (opts?.resetState) {
+      dismissedFrom = null;
+      lastEmptyQuery = null;
+    }
+    slashMatchRange = null;
+    slashPopover.close();
+  }
+
   function applyThemeUi(themeId: ThemeId) {
     activeTheme = themeId;
     applyThemeToDocument(themeId);
@@ -336,7 +395,163 @@ export async function bootstrapWorkspace(
         updateWordCount(content);
         saveQueue?.onEdit(content);
       },
+      onSlashKey: (key) => {
+        if (!slashPopover.isOpen()) {
+          return false;
+        }
+        if (key === "ArrowDown") {
+          if (slashPopover.hasMatches()) {
+            slashPopover.moveSelection(1);
+          }
+          return true;
+        }
+        if (key === "ArrowUp") {
+          if (slashPopover.hasMatches()) {
+            slashPopover.moveSelection(-1);
+          }
+          return true;
+        }
+        if (key === "Enter") {
+          if (slashPopover.hasMatches()) {
+            return slashPopover.confirmSelection();
+          }
+          closeSlashPopover({ lockDismissed: true });
+          return false;
+        }
+        if (key === "Escape") {
+          closeSlashPopover({ lockDismissed: true });
+          return true;
+        }
+        return false;
+      },
+      onUpdate: (update) => {
+        if (update.view.composing) return;
+
+        if (update.docChanged && dismissedFrom !== null) {
+          const mapped = update.changes.mapPos(dismissedFrom, 1, MapMode.TrackDel);
+          if (
+            mapped === null ||
+            mapped >= update.state.doc.length ||
+            update.state.doc.sliceString(mapped, mapped + 1) !== "/"
+          ) {
+            dismissedFrom = null;
+          } else {
+            dismissedFrom = mapped;
+          }
+        }
+
+        const isProgrammaticOrHistory = update.transactions.some(
+          (tr) =>
+            tr.isUserEvent("undo") ||
+            tr.isUserEvent("redo") ||
+            tr.isUserEvent("setValue")
+        );
+        if (isProgrammaticOrHistory) {
+          closeSlashPopover();
+          lastEmptyQuery = null;
+          return;
+        }
+
+        const sel = update.state.selection.main;
+        if (!sel.empty) {
+          if (slashPopover.isOpen()) {
+            closeSlashPopover();
+          }
+          lastEmptyQuery = null;
+          return;
+        }
+
+        const head = sel.head;
+        const line = update.state.doc.lineAt(head);
+        const cursorInLine = head - line.from;
+        const match = matchSlashTrigger(line.text, cursorInLine);
+
+        if (!match) {
+          if (slashPopover.isOpen()) {
+            closeSlashPopover();
+          }
+          lastEmptyQuery = null;
+          return;
+        }
+
+        const matchFrom = line.from + match.matchStartInLine;
+        const matchTo = head;
+
+        if (dismissedFrom !== null) {
+          if (matchFrom === dismissedFrom) {
+            if (slashPopover.isOpen()) {
+              closeSlashPopover();
+            }
+            return;
+          }
+          dismissedFrom = null;
+        }
+
+        if (!update.docChanged) {
+          if (!slashPopover.isOpen()) {
+            return;
+          }
+          slashMatchRange = { from: matchFrom, to: matchTo };
+          const matches = filterSlashCommands(match.query);
+          const anchor = getCaretAnchor(update.view, head);
+          if (matches.length > 0) {
+            lastEmptyQuery = null;
+            slashPopover.update(matches, anchor);
+          } else {
+            slashPopover.reposition(anchor);
+          }
+          return;
+        }
+
+        const matches = filterSlashCommands(match.query);
+        const anchor = getCaretAnchor(update.view, head);
+        slashMatchRange = { from: matchFrom, to: matchTo };
+
+        if (matches.length > 0) {
+          lastEmptyQuery = null;
+          if (slashPopover.isOpen()) {
+            slashPopover.update(matches, anchor);
+          } else {
+            slashPopover.open(matches, anchor);
+          }
+          return;
+        }
+
+        if (slashPopover.isOpen()) {
+          if (lastEmptyQuery === null) {
+            lastEmptyQuery = match.query;
+            slashPopover.update([], anchor);
+          } else if (match.query !== lastEmptyQuery) {
+            lastEmptyQuery = match.query;
+            closeSlashPopover();
+          }
+        } else {
+          lastEmptyQuery = match.query;
+        }
+      },
     });
+    editorScrollHandler = () => {
+      if (!slashPopover.isOpen() || !editor) return;
+      const head = editor.view.state.selection.main.head;
+      let coords: ReturnType<EditorView["coordsAtPos"]> = null;
+      try {
+        coords = editor.view.coordsAtPos(head);
+      } catch {
+        coords = null;
+      }
+      if (coords) {
+        const scrollerRect = editor.view.scrollDOM.getBoundingClientRect();
+        if (
+          scrollerRect.height > 0 &&
+          (coords.bottom < scrollerRect.top || coords.top > scrollerRect.bottom)
+        ) {
+          closeSlashPopover();
+          return;
+        }
+      }
+      slashPopover.reposition(getCaretAnchor(editor.view, head));
+    };
+    editor.view.scrollDOM.addEventListener("scroll", editorScrollHandler);
     syncScroll = createSyncScrollController({
       editorScroller: editor.view.scrollDOM,
       previewScroller: previewPaneEl,
@@ -376,6 +591,7 @@ export async function bootstrapWorkspace(
 
   const resetToBlankNew = async (preallocated?: Awaited<ReturnType<HostIpcClient["allocateBlankFilename"]>>) => {
     if (!saveQueue || !editor || !preview) return;
+    closeSlashPopover({ resetState: true });
     const target = preallocated ?? (await client.allocateBlankFilename());
     saveQueue.resetDocument(target.full_path);
     editor.resetValue("");
@@ -433,6 +649,7 @@ export async function bootstrapWorkspace(
           throw new Error(lastSaveError ?? "当前文档保存失败，无法切换");
         }
         const doc = await client.readDocument(item.full_path);
+        closeSlashPopover({ resetState: true });
         saveQueue.loadExistingDocument(doc.full_path, doc.content);
         editor.resetValue(doc.content);
         preview.renderNow(doc.content);
@@ -449,6 +666,7 @@ export async function bootstrapWorkspace(
 
   const openRecoveryModal = () => {
     if (!unlocked || saveQueue?.getState() !== "SaveFailed") return;
+    closeSlashPopover();
     pathModalMode = "recovery";
     modal.open(currentStorageDir, lastSaveError, {
       cancellable: true,
@@ -486,6 +704,7 @@ export async function bootstrapWorkspace(
 
   const handleOpenHistory = async () => {
     if (!canRunTopbarAction()) return;
+    closeSlashPopover();
     await historyModal.open();
   };
 
@@ -509,6 +728,7 @@ export async function bootstrapWorkspace(
       return;
     }
 
+    closeSlashPopover();
     pathModalMode = "switch";
     modal.open(currentStorageDir, null, {
       cancellable: true,
@@ -530,10 +750,12 @@ export async function bootstrapWorkspace(
   });
   topThemeBtnEl.addEventListener("click", () => {
     if (!unlocked) return;
+    closeSlashPopover();
     themePopover.toggle("top", topThemeBtnEl);
   });
   themeBtnEl.addEventListener("click", () => {
     if (!unlocked) return;
+    closeSlashPopover();
     themePopover.toggle("bottom", themeBtnEl);
   });
   syncScrollBtnEl.addEventListener("click", () => {
@@ -542,7 +764,14 @@ export async function bootstrapWorkspace(
   });
 
   const handleGlobalKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.defaultPrevented ||
+      slashPopover.isOpen()
+    ) {
+      return;
+    }
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (!canRunTopbarAction()) return;
 
@@ -559,8 +788,15 @@ export async function bootstrapWorkspace(
     }
   };
 
+  const handleWindowResize = () => {
+    if (!slashPopover.isOpen() || !editor) return;
+    const head = editor.view.state.selection.main.head;
+    slashPopover.reposition(getCaretAnchor(editor.view, head));
+  };
+
   if (typeof window !== "undefined") {
     window.addEventListener("keydown", handleGlobalKeyDown);
+    window.addEventListener("resize", handleWindowResize);
   }
 
   savePillEl.addEventListener("click", openRecoveryModal);
@@ -672,7 +908,12 @@ export async function bootstrapWorkspace(
       if (typeof window !== "undefined") {
         window.removeEventListener("beforeunload", handleBeforeUnload);
         window.removeEventListener("keydown", handleGlobalKeyDown);
+        window.removeEventListener("resize", handleWindowResize);
       }
+      if (editor && editorScrollHandler) {
+        editor.view.scrollDOM.removeEventListener("scroll", editorScrollHandler);
+      }
+      slashPopover.destroy();
       syncScroll?.destroy();
       themePopover.destroy();
       editor?.destroy();
