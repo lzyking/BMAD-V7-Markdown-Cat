@@ -907,3 +907,158 @@ body,
 .toast-close:hover {
   color: var(--mc-fg-primary);
 }
+
+/* Export Menu Popover */
+.export-popover {
+  position: fixed;
+  top: 40px;
+  right: 84px;
+  width: 244px;
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-strong);
+  border-radius: var(--mc-radius-md);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  padding: 6px;
+  z-index: 50;
+  display: none;
+}
+
+.export-popover.open {
+  display: block;
+}
+
+.export-popover-header {
+  font-size: 10px;
+  color: var(--mc-fg-subtle);
+  padding: 4px 8px 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.export-option {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: var(--mc-font-ui);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--mc-radius-sm);
+  cursor: pointer;
+  color: var(--mc-fg-primary);
+}
+
+.export-option:hover,
+.export-option.active {
+  background: var(--mc-bg-hover);
+}
+
+.export-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.export-option-title {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.export-option-desc {
+  font-size: 10.5px;
+  color: var(--mc-fg-muted);
+}
+
+.export-option-ext {
+  font-family: var(--mc-font-mono);
+  font-size: 11px;
+  color: var(--mc-accent);
+  flex-shrink: 0;
+}
+
+/* Printable Light-Paper View */
+.print-document {
+  display: none;
+}
+
+.print-img-fallback {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px dashed #d1d5db;
+  border-radius: 4px;
+  color: #6b7280;
+  font-size: 13px;
+  background: #f9fafb;
+}
+
+@media print {
+  :root,
+  html,
+  body,
+  .print-document {
+    --mc-bg-canvas: #ffffff;
+    --mc-bg-elevated: #f3f4f6;
+    --mc-bg-preview: #ffffff;
+    --mc-bg-code: #f6f8fa;
+    --mc-fg-primary: #1f2328;
+    --mc-fg-muted: #4b5563;
+    --mc-fg-subtle: #6b7280;
+    --mc-syntax-heading: #111827;
+    --mc-syntax-code: #b42318;
+    --mc-accent: #2563eb;
+    --mc-accent-tint: #f3f6fb;
+    --mc-border-hairline: #d1d5db;
+    --mc-border-strong: #9ca3af;
+  }
+
+  html,
+  body,
+  #app {
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #1f2328 !important;
+  }
+
+  .app-shell {
+    display: none !important;
+  }
+
+  .print-document {
+    display: block !important;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    background: #ffffff !important;
+    color: #1f2328 !important;
+    padding: 0;
+    margin: 0;
+  }
+
+  .print-document .markdown-preview {
+    max-width: 100%;
+    margin: 0;
+    color: #1f2328 !important;
+  }
+
+  .print-document .markdown-preview h1,
+  .print-document .markdown-preview h2,
+  .print-document .markdown-preview h3,
+  .print-document .markdown-preview h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-document .markdown-preview pre,
+  .print-document .markdown-preview blockquote,
+  .print-document .markdown-preview img,
+  .print-document .markdown-preview tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

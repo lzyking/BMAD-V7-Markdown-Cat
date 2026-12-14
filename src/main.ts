@@ -1,8 +1,10 @@
 import "./styles/tokens.css";
 import "./styles/workspace.css";
 
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { MapMode } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { createExportPopover } from "./components/export-popover";
 import { createHistoryModal } from "./components/history-modal";
 import { createPathModal } from "./components/path-modal";
 import { createSlashPopover, type SlashAnchorCoords } from "./components/slash-popover";
@@ -17,7 +19,13 @@ import {
   type StorageConfig,
   type WorkspaceInitPayload,
 } from "./ipc/client";
-import { createMarkdownPreview, type MarkdownPreviewController } from "./preview/markdown-preview";
+import {
+  createMarkdownPreview,
+  extractImageReferences,
+  renderMarkdownForExport,
+  renderMarkdownForPdf,
+  type MarkdownPreviewController,
+} from "./preview/markdown-preview";
 import { createSaveQueue, type SaveQueueController, type SaveStatusSnapshot } from "./workspace/save-queue";
 import { createSplitResizer, type SplitResizerController } from "./workspace/split-resizer";
 import { createSyncScrollController, type SyncScrollController } from "./workspace/sync-scroll";
@@ -85,6 +93,87 @@ function buildImageMarkdown(result: ImportImageResult): string {
   return `![${alt}](${result.relative_path})`;
 }
 
+const PRINT_IMAGE_DECODE_TIMEOUT_MS = 3000;
+
+function formatMissingAssetsWarning(missing: string[]): string {
+  const preview = missing
+    .slice(0, 3)
+    .map((item) => {
+      const cleaned = item.trim();
+      const parts = cleaned.split(/[\\/]/);
+      return parts[parts.length - 1] || cleaned;
+    })
+    .join("、");
+  const suffix = missing.length > 3 ? ` 等 ${missing.length} 项` : "";
+  return `部分图片资源不可用，已跳过或降级显示（${preview}${suffix}）`;
+}
+
+function createPrintImageFallback(alt: string, rawSrc: string): HTMLElement {
+  const span = document.createElement("span");
+  span.className = "print-img-fallback";
+  const label = alt.trim() || rawSrc.trim() || "image";
+  span.textContent = `[图片不可用: ${label}]`;
+  return span;
+}
+
+async function waitForPrintImages(container: HTMLElement, timeoutMs: number): Promise<void> {
+  const imgs = Array.from(container.querySelectorAll("img"));
+  if (imgs.length === 0) return;
+
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const alt = img.getAttribute("alt") ?? "";
+          const rawSrc = img.dataset.rawSrc ?? img.getAttribute("src") ?? "";
+
+          const finish = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            img.removeEventListener("load", onLoad);
+            img.removeEventListener("error", onError);
+            if (!ok) {
+              img.replaceWith(createPrintImageFallback(alt, rawSrc));
+            }
+            resolve();
+          };
+
+          const verifyDecoded = () => {
+            if (typeof img.decode === "function") {
+              img
+                .decode()
+                .then(() => {
+                  finish(img.complete && img.naturalWidth > 0);
+                })
+                .catch(() => finish(false));
+            } else {
+              finish(img.complete && img.naturalWidth > 0);
+            }
+          };
+
+          const onLoad = () => verifyDecoded();
+          const onError = () => finish(false);
+
+          const timer = setTimeout(() => finish(false), timeoutMs);
+
+          if (img.complete) {
+            if (img.naturalWidth > 0) {
+              verifyDecoded();
+            } else {
+              finish(false);
+            }
+            return;
+          }
+
+          img.addEventListener("load", onLoad, { once: true });
+          img.addEventListener("error", onError, { once: true });
+        })
+    )
+  );
+}
+
 export interface WorkspaceRuntime {
   editor: MarkdownEditorController | null;
   preview: MarkdownPreviewController | null;
@@ -115,6 +204,7 @@ function renderShell(root: HTMLElement): void {
             <span class="theme-swatch"></span>
             <span>主题</span>
           </button>
+          <button type="button" class="menu-btn" id="exportBtn" title="导出文档" aria-haspopup="menu" disabled>导出 ▾</button>
           <span class="save-pill" id="savePill">
             <span class="save-dot blocked" id="saveDot"></span>
             <span id="saveText">等待配置存储路径</span>
@@ -220,6 +310,7 @@ export async function bootstrapWorkspace(
   const historyBtnEl = root.querySelector<HTMLButtonElement>("#historyBtn")!;
   const pathBtnEl = root.querySelector<HTMLButtonElement>("#pathBtn")!;
   const topThemeBtnEl = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
+  const exportBtnEl = root.querySelector<HTMLButtonElement>("#exportBtn")!;
   const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
   const saveDotEl = root.querySelector<HTMLElement>("#saveDot")!;
   const saveTextEl = root.querySelector<HTMLElement>("#saveText")!;
@@ -244,6 +335,7 @@ export async function bootstrapWorkspace(
   let allowCloseWithoutFlush = false;
   let closeInProgress = false;
   let switchInProgress = false;
+  let exportInProgress = false;
   let pathModalMode: "initial" | "switch" | "recovery" = "initial";
   let activeTheme: ThemeId = initialTheme;
   let docSaveSnapshot: SaveStatusSnapshot = {
@@ -479,6 +571,17 @@ export async function bootstrapWorkspace(
       }
       applyThemeUi(nextTheme);
       persistTheme(nextTheme);
+    },
+  });
+
+  const exportPopover = createExportPopover(appShell, {
+    triggers: [exportBtnEl],
+    onSelect: (format) => {
+      if (format === "html") {
+        void handleExportHtml();
+      } else {
+        void handleExportPdf();
+      }
     },
   });
 
@@ -794,6 +897,7 @@ export async function bootstrapWorkspace(
     historyBtnEl.disabled = false;
     pathBtnEl.disabled = false;
     topThemeBtnEl.disabled = false;
+    exportBtnEl.disabled = false;
     syncScrollBtnEl.disabled = false;
     themeBtnEl.disabled = false;
     updateWordCount("");
@@ -810,6 +914,7 @@ export async function bootstrapWorkspace(
   function closeFloatingPopovers(slashOpts?: { lockDismissed?: boolean; resetState?: boolean }) {
     closeSlashPopover(slashOpts);
     themePopover.close(false);
+    exportPopover.close(false);
   }
 
   const resetToBlankNew = async (preallocated?: Awaited<ReturnType<HostIpcClient["allocateBlankFilename"]>>) => {
@@ -905,8 +1010,118 @@ export async function bootstrapWorkspace(
     unlocked &&
     !closeInProgress &&
     !switchInProgress &&
+    !exportInProgress &&
     !modal.isOpen() &&
     !historyModal.isOpen();
+
+  const resolveLocalAssetForPrint = (filename: string): string | null => {
+    if (!filename || !currentStorageDir) return null;
+    const cleanDir = currentStorageDir.replace(/[\\/]+$/, "");
+    const fullPath = `${cleanDir}/assets/${filename}`;
+    const baseUrl = options.resolveAssetSrc
+      ? options.resolveAssetSrc(fullPath)
+      : convertFileSrc(fullPath);
+    return assetCacheEpoch > 0 ? `${baseUrl}?v=${assetCacheEpoch}` : baseUrl;
+  };
+
+  async function handleExportHtml(): Promise<void> {
+    if (!canRunTopbarAction() || !editor) return;
+    exportInProgress = true;
+    try {
+      const markdown = editor.getValue();
+      const rawName = docSaveSnapshot.filename;
+      const stem =
+        rawName && rawName !== "--"
+          ? rawName.replace(/\.md$/i, "") || "untitled"
+          : "untitled";
+      const defaultFilename = `${stem}.html`;
+      const renderedBodyHtml = renderMarkdownForExport(markdown);
+      const assetRefs = extractImageReferences(markdown);
+
+      const res = await client.exportHtml(defaultFilename, renderedBodyHtml, stem, assetRefs);
+      if (res.saved_path === null) {
+        return;
+      }
+      if (res.missing_assets.length > 0) {
+        toast.show(formatMissingAssetsWarning(res.missing_assets), "warn");
+      } else {
+        toast.show("已导出为自包含 HTML", "info");
+      }
+    } catch (err) {
+      toast.show(`导出 HTML 失败：${formatErrorMessage(err)}`, "error");
+    } finally {
+      exportInProgress = false;
+    }
+  }
+
+  async function handleExportPdf(): Promise<void> {
+    if (!canRunTopbarAction() || !editor) return;
+    exportInProgress = true;
+    const prevPreviewScrollTop = previewPaneEl.scrollTop;
+    const prevEditorScrollTop = editor.view.scrollDOM.scrollTop;
+    let printContainer: HTMLElement | null = null;
+    let afterPrintHandler: (() => void) | null = null;
+
+    try {
+      const markdown = editor.getValue();
+      const assetRefs = extractImageReferences(markdown);
+      const issues = await client.checkAssetsForExport(assetRefs);
+      const issueSet = new Set(issues.map((s) => s.trim()));
+
+      if (issues.length > 0) {
+        toast.show(formatMissingAssetsWarning(issues), "warn");
+      }
+
+      const safePdfHtml = renderMarkdownForPdf(markdown, {
+        resolveLocalAsset: resolveLocalAssetForPrint,
+        isIssueAsset: (rawSrc) => issueSet.has(rawSrc),
+      });
+      const article = document.createElement("article");
+      article.className = "markdown-preview";
+      article.innerHTML = safePdfHtml;
+
+      printContainer = document.createElement("div");
+      printContainer.className = "print-document";
+      printContainer.appendChild(article);
+      document.body.appendChild(printContainer);
+
+      await waitForPrintImages(printContainer, PRINT_IMAGE_DECODE_TIMEOUT_MS);
+
+      const cleanupPrintDom = () => {
+        if (printContainer) {
+          printContainer.remove();
+          printContainer = null;
+        }
+        previewPaneEl.scrollTop = prevPreviewScrollTop;
+        if (editor) {
+          editor.view.scrollDOM.scrollTop = prevEditorScrollTop;
+        }
+      };
+
+      afterPrintHandler = () => {
+        cleanupPrintDom();
+      };
+      if (typeof window !== "undefined") {
+        window.addEventListener("afterprint", afterPrintHandler, { once: true });
+        window.print();
+      }
+      cleanupPrintDom();
+    } catch (err) {
+      toast.show(`导出 PDF 失败：${formatErrorMessage(err)}`, "error");
+    } finally {
+      if (afterPrintHandler && typeof window !== "undefined") {
+        window.removeEventListener("afterprint", afterPrintHandler);
+      }
+      if (printContainer) {
+        printContainer.remove();
+      }
+      previewPaneEl.scrollTop = prevPreviewScrollTop;
+      if (editor) {
+        editor.view.scrollDOM.scrollTop = prevEditorScrollTop;
+      }
+      exportInProgress = false;
+    }
+  }
 
   const handleNewDocument = async () => {
     if (!canRunTopbarAction() || !saveQueue) return;
@@ -975,11 +1190,19 @@ export async function bootstrapWorkspace(
   topThemeBtnEl.addEventListener("click", () => {
     if (!canRunTopbarAction()) return;
     closeSlashPopover();
+    exportPopover.close(false);
     themePopover.toggle("top", topThemeBtnEl);
+  });
+  exportBtnEl.addEventListener("click", () => {
+    if (!canRunTopbarAction()) return;
+    closeSlashPopover();
+    themePopover.close(false);
+    exportPopover.toggle(exportBtnEl);
   });
   themeBtnEl.addEventListener("click", () => {
     if (!canRunTopbarAction()) return;
     closeSlashPopover();
+    exportPopover.close(false);
     themePopover.toggle("bottom", themeBtnEl);
   });
   syncScrollBtnEl.addEventListener("click", () => {
@@ -1176,6 +1399,7 @@ export async function bootstrapWorkspace(
       slashPopover.destroy();
       syncScroll?.destroy();
       themePopover.destroy();
+      exportPopover.destroy();
       editor?.destroy();
       preview?.destroy();
       resizer?.destroy();

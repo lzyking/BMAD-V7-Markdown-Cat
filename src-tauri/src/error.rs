@@ -14,6 +14,7 @@ pub enum ErrorCode {
     DIALOG_FAILED,
     UNSUPPORTED_IMAGE_FORMAT,
     IMAGE_TOO_LARGE,
+    EXPORT_FAILED,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

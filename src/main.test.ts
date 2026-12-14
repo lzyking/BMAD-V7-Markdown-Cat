@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHistoryModal, formatRelativeTime } from "./components/history-modal";
 import { createSlashPopover } from "./components/slash-popover";
 import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
-import { createMarkdownPreview, isSafeUri } from "./preview/markdown-preview";
+import {
+  createMarkdownPreview,
+  extractImageReferences,
+  isSafeUri,
+  normalizeExportAssetFilename,
+  renderMarkdownForExport,
+  renderMarkdownForPdf,
+} from "./preview/markdown-preview";
 import {
   SLASH_COMMANDS,
   filterSlashCommands,
@@ -82,6 +89,11 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
       renamed_on_conflict: false,
     }),
     pickImageFile: vi.fn().mockResolvedValue(null),
+    exportHtml: vi.fn().mockResolvedValue({
+      saved_path: "/Users/alice/Desktop/20261213-154800.html",
+      missing_assets: [],
+    }),
+    checkAssetsForExport: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -2078,5 +2090,216 @@ describe("portable image insertion and ./assets/ preview (E03-REQ-04..08, AD-12,
 
     runtime.destroy();
     expect(unlistenSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)", () => {
+  const flushAsync = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  it("renderMarkdownForExport & extractImageReferences preserve ./assets/ refs and raw HTML without asset:// rewriting", () => {
+    const md = [
+      "# Title",
+      "![png](./assets/a.png)",
+      "![svg](./assets/b.svg)",
+      `<img src="https://example.com/remote.png" alt="Remote">`,
+      `<script>alert(1)</script>`,
+      "[doc](https://example.com)",
+    ].join("\n\n");
+
+    const refs = extractImageReferences(md);
+    expect(refs).toEqual([
+      "./assets/a.png",
+      "./assets/b.svg",
+      "https://example.com/remote.png",
+    ]);
+
+    const html = renderMarkdownForExport(md);
+    expect(html).toContain(`src="./assets/a.png"`);
+    expect(html).toContain(`src="./assets/b.svg"`);
+    expect(html).not.toContain("asset://");
+    expect(html).toContain(`<script>alert(1)</script>`);
+    expect(html).toContain(`<a href="https://example.com">doc</a>`);
+  });
+
+  it("normalizeExportAssetFilename & renderMarkdownForPdf accept percent-encoded/non-ASCII ./assets/ names and never emit external imgs or raw HTML", () => {
+    expect(normalizeExportAssetFilename("./assets/my%20pic.jpg")).toBe("my pic.jpg");
+    expect(normalizeExportAssetFilename("./assets/图表.png")).toBe("图表.png");
+    expect(normalizeExportAssetFilename("./assets/%2e%2e/secret.png")).toBeNull();
+    expect(normalizeExportAssetFilename("./assets/a.png?v=1")).toBeNull();
+    expect(normalizeExportAssetFilename("./assets/readme.txt")).toBeNull();
+
+    const md = [
+      "![encoded](./assets/my%20pic.jpg)",
+      "![cjk](./assets/图表.png)",
+      "![remote](https://example.com/tracker.png)",
+      `<script>alert(1)</script>`,
+      `<iframe src="https://evil.com"></iframe>`,
+      `<img src="https://evil.com/raw.png" onerror="alert(1)">`,
+    ].join("\n\n");
+
+    const pdfHtml = renderMarkdownForPdf(md, {
+      resolveLocalAsset: (filename) => `asset://localhost/${encodeURIComponent(filename)}`,
+    });
+
+    expect(pdfHtml).toContain(`src="asset://localhost/my%20pic.jpg"`);
+    expect(pdfHtml).toContain(`src="asset://localhost/%E5%9B%BE%E8%A1%A8.png"`);
+    expect(pdfHtml).toContain(`<span class="print-img-fallback">[图片不可用: remote]</span>`);
+    expect(pdfHtml).not.toContain("<script");
+    expect(pdfHtml).not.toContain("<iframe");
+    expect(pdfHtml).not.toContain("https://example.com/tracker.png");
+    expect(pdfHtml).not.toContain(`<img src="https://`);
+    expect(pdfHtml).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(pdfHtml).toContain("&lt;img src=");
+  });
+
+  it("E03-REQ-09 / E03-REQ-12: exports unsaved MD to HTML, aborts silently on cancel, and shows consolidated warning on missing assets", async () => {
+    const root = makeRoot();
+    const exportHtml = vi
+      .fn()
+      .mockResolvedValueOnce({ saved_path: null, missing_assets: [] })
+      .mockResolvedValueOnce({
+        saved_path: "/Users/alice/Desktop/20261213-154800.html",
+        missing_assets: ["./assets/missing.png", "https://evil.com/x.png"],
+      })
+      .mockRejectedValueOnce({ code: "EXPORT_FAILED", message: "磁盘已满" });
+
+    const client = makeClient({ exportHtml });
+    const runtime = await bootstrapWorkspace(root, client);
+
+    const unsavedMd = "# Live Draft\n\n![ok](./assets/a.png)\n\n![lost](./assets/missing.png)";
+    runtime.editor!.replaceRange(0, 0, unsavedMd);
+
+    const exportBtn = root.querySelector<HTMLButtonElement>("#exportBtn")!;
+    expect(exportBtn.disabled).toBe(false);
+
+    // 1. Cancel save dialog -> aborts silently without toast
+    exportBtn.click();
+    const exportPopover = root.querySelector<HTMLElement>("#exportPopover")!;
+    expect(exportPopover.classList.contains("open")).toBe(true);
+    exportPopover.querySelector<HTMLButtonElement>('[data-export-format="html"]')!.click();
+    await flushAsync();
+
+    expect(exportHtml).toHaveBeenCalledTimes(1);
+    expect(exportHtml.mock.calls[0][0]).toBe("20261213-154800.html");
+    expect(exportHtml.mock.calls[0][1]).toContain(`src="./assets/a.png"`);
+    expect(exportHtml.mock.calls[0][2]).toBe("20261213-154800");
+    expect(exportHtml.mock.calls[0][3]).toEqual(["./assets/a.png", "./assets/missing.png"]);
+    expect(root.querySelectorAll(".toast-item").length).toBe(0);
+
+    // 2. Save succeeds with missing assets -> one consolidated non-blocking warning toast
+    exportBtn.click();
+    exportPopover.querySelector<HTMLButtonElement>('[data-export-format="html"]')!.click();
+    await flushAsync();
+
+    const warnToasts = root.querySelectorAll(".toast-item.toast-warn");
+    expect(warnToasts.length).toBe(1);
+    expect(warnToasts[0].textContent).toContain("missing.png");
+    expect(warnToasts[0].textContent).toContain("x.png");
+
+    // 3. Export error -> error toast
+    exportBtn.click();
+    exportPopover.querySelector<HTMLButtonElement>('[data-export-format="html"]')!.click();
+    await flushAsync();
+
+    const errToasts = root.querySelectorAll(".toast-item.toast-error");
+    expect(errToasts.length).toBe(1);
+    expect(errToasts[0].textContent).toContain("磁盘已满");
+
+    runtime.destroy();
+  });
+
+  it("E03-REQ-09 / E03-REQ-11 / E03-REQ-12: PDF export guards re-entry, warns before print, strips external imgs, waits decode with fallback, and unmounts cleanly", async () => {
+    const root = makeRoot();
+    let resolveCheck!: (issues: string[]) => void;
+    const checkAssetsForExport = vi.fn(
+      () =>
+        new Promise<string[]>((resolve) => {
+          resolveCheck = resolve;
+        })
+    );
+
+    const client = makeClient({ checkAssetsForExport });
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
+      // During window.print(), .print-document must be mounted without external http(s) imgs
+      const printDoc = document.body.querySelector<HTMLElement>(".print-document");
+      expect(printDoc).not.toBeNull();
+      const mountedImgs = Array.from(printDoc!.querySelectorAll("img"));
+      for (const img of mountedImgs) {
+        expect(img.getAttribute("src")).not.toMatch(/^https?:/i);
+      }
+      // Consolidated warning must already be visible before window.print()
+      expect(root.querySelectorAll(".toast-item.toast-warn").length).toBe(1);
+    });
+
+    const runtime = await bootstrapWorkspace(root, {
+      client,
+      resolveAssetSrc: (fullPath) => `asset://localhost/${encodeURIComponent(fullPath)}`,
+    });
+    const origDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
+    const origComplete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const origNaturalWidth = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    const decodeSpy = vi.fn().mockRejectedValue(new Error("broken"));
+    Object.defineProperty(HTMLImageElement.prototype, "decode", {
+      configurable: true,
+      value: decodeSpy,
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "complete", {
+      configurable: true,
+      get: () => true,
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", {
+      configurable: true,
+      get: () => 120,
+    });
+
+    try {
+      const md = [
+        "# Dark Theme Doc",
+        "![local](./assets/a.png)",
+        "![remote](https://example.com/tracker.png)",
+      ].join("\n\n");
+      runtime.editor!.replaceRange(0, 0, md);
+
+      const previewPane = root.querySelector<HTMLElement>("#previewPane")!;
+      previewPane.scrollTop = 42;
+
+      const exportBtn = root.querySelector<HTMLButtonElement>("#exportBtn")!;
+      const exportPopover = root.querySelector<HTMLElement>("#exportPopover")!;
+      const pdfBtn = exportPopover.querySelector<HTMLButtonElement>('[data-export-format="pdf"]')!;
+
+      // Trigger PDF export twice rapidly -> re-entry guard allows only 1 checkAssetsForExport call
+      exportBtn.click();
+      pdfBtn.click();
+      exportBtn.click();
+      pdfBtn.click();
+      expect(checkAssetsForExport).toHaveBeenCalledTimes(1);
+
+      resolveCheck(["https://example.com/tracker.png"]);
+      await flushAsync();
+
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      // Broken decode fell back cleanly, and .print-document was unmounted after print
+      expect(document.body.querySelector(".print-document")).toBeNull();
+      expect(previewPane.scrollTop).toBe(42);
+
+      // Also test keyboard navigation & cleanup when window.print throws
+      printSpy.mockImplementationOnce(() => {
+        throw new Error("print cancelled");
+      });
+      checkAssetsForExport.mockResolvedValueOnce([]);
+      exportBtn.click();
+      exportPopover.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      exportPopover.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flushAsync();
+
+      expect(document.body.querySelector(".print-document")).toBeNull();
+      expect(root.querySelectorAll(".toast-item.toast-error").length).toBe(1);
+    } finally {
+      if (origDecode) Object.defineProperty(HTMLImageElement.prototype, "decode", origDecode);
+      if (origComplete) Object.defineProperty(HTMLImageElement.prototype, "complete", origComplete);
+      if (origNaturalWidth) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", origNaturalWidth);
+      printSpy.mockRestore();
+      runtime.destroy();
+    }
   });
 });

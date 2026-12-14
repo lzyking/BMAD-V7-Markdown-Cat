@@ -11,7 +11,8 @@ export type ErrorCode =
   | "INVALID_PATH"
   | "DIALOG_FAILED"
   | "UNSUPPORTED_IMAGE_FORMAT"
-  | "IMAGE_TOO_LARGE";
+  | "IMAGE_TOO_LARGE"
+  | "EXPORT_FAILED";
 
 export interface AppError {
   code: ErrorCode;
@@ -63,6 +64,11 @@ export interface ImportImageResult {
   renamed_on_conflict: boolean;
 }
 
+export interface ExportHtmlResult {
+  saved_path: string | null;
+  missing_assets: string[];
+}
+
 export interface HostIpcClient {
   initWorkspace(): Promise<WorkspaceInitPayload>;
   validateAndSaveStorageDir(path: string): Promise<StorageConfig>;
@@ -77,6 +83,13 @@ export interface HostIpcClient {
   importImageFromPath(sourcePath: string): Promise<ImportImageResult>;
   importImageFromBytes(filenameHint: string, bytes: number[]): Promise<ImportImageResult>;
   pickImageFile(): Promise<string | null>;
+  exportHtml(
+    defaultFilename: string,
+    renderedBodyHtml: string,
+    title: string,
+    missingAssetCheckPaths: string[]
+  ): Promise<ExportHtmlResult>;
+  checkAssetsForExport(assetRelPaths: string[]): Promise<string[]>;
 }
 
 export function isAppError(err: unknown): err is AppError {
@@ -139,5 +152,21 @@ export const ipcClient: HostIpcClient = {
   },
   pickImageFile() {
     return invoke<string | null>("pick_image_file");
+  },
+  exportHtml(
+    defaultFilename: string,
+    renderedBodyHtml: string,
+    title: string,
+    missingAssetCheckPaths: string[]
+  ) {
+    return invoke<ExportHtmlResult>("export_html", {
+      defaultFilename,
+      renderedBodyHtml,
+      title,
+      missingAssetCheckPaths,
+    });
+  },
+  checkAssetsForExport(assetRelPaths: string[]) {
+    return invoke<string[]>("check_assets_for_export", { assetRelPaths });
   },
 };

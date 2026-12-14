@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -5,14 +7,19 @@ use std::time::Instant;
 use chrono::Local;
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
 
-use crate::assets::{import_image_from_bytes_in, import_image_from_path_in, ImportImageResult};
+use crate::assets::{
+    build_self_contained_html, check_assets_for_export_in, import_image_from_bytes_in,
+    import_image_from_path_in, ExportHtmlResult, ImportImageResult,
+};
 
 use crate::config::{
-    allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
-    list_documents_in, read_config_file, read_document_in, resolve_home_dir, save_document_in,
-    update_split_ratio_at, update_theme_at, validate_and_save_storage_dir_at, DocumentContent,
-    DocumentListItem, DocumentTarget, SaveResult, StorageConfig, WorkspaceInitPayload,
+    allocate_blank_filename_in, canonicalize_display_path, default_config_path, expand_tilde,
+    init_workspace_at, list_documents_in, read_config_file, read_document_in, resolve_home_dir,
+    save_document_in, update_split_ratio_at, update_theme_at, validate_and_save_storage_dir_at,
+    DocumentContent, DocumentListItem, DocumentTarget, SaveResult, StorageConfig,
+    WorkspaceInitPayload,
 };
 use crate::error::{AppError, ErrorCode};
 
@@ -208,4 +215,114 @@ pub async fn pick_image_file(app: tauri::AppHandle) -> Result<Option<String>, Ap
             Ok(Some(path.to_string_lossy().into_owned()))
         }
     }
+}
+
+fn sanitize_export_html_filename(default_filename: &str) -> String {
+    let base = default_filename
+        .trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if base.is_empty() || base == "." || base == ".." {
+        return "untitled.html".to_string();
+    }
+    let lower = base.to_ascii_lowercase();
+    if lower.ends_with(".html") || lower.ends_with(".htm") {
+        base.to_string()
+    } else {
+        format!("{}.html", base)
+    }
+}
+
+#[tauri::command]
+pub async fn export_html(
+    app: tauri::AppHandle,
+    default_filename: String,
+    rendered_body_html: String,
+    title: String,
+    missing_asset_check_paths: Vec<String>,
+) -> Result<ExportHtmlResult, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    let safe_filename = sanitize_export_html_filename(&default_filename);
+
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("导出为 HTML")
+            .set_file_name(&safe_filename)
+            .add_filter("HTML 文件", &["html", "htm"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法打开 HTML 导出保存框: {}", err),
+        )
+    })?;
+
+    let Some(file_path) = picked else {
+        return Ok(ExportHtmlResult {
+            saved_path: None,
+            missing_assets: Vec::new(),
+        });
+    };
+
+    let target_path = file_path.into_path().map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法解析 HTML 导出路径: {}", err),
+        )
+    })?;
+
+    let (html, missing_assets) = build_self_contained_html(
+        &storage_dir,
+        &rendered_body_html,
+        &title,
+        &missing_asset_check_paths,
+    )?;
+
+    let parent_dir = target_path.parent().ok_or_else(|| {
+        AppError::new(ErrorCode::EXPORT_FAILED, "无效的 HTML 导出目标目录")
+    })?;
+    let tmp_path = parent_dir.join(format!(".markdown-cat-export-tmp-{}", Uuid::new_v4()));
+
+    let mut file = File::create(&tmp_path).map_err(|err| {
+        AppError::new(
+            ErrorCode::EXPORT_FAILED,
+            format!("无法创建导出文件 ({}): {}", target_path.display(), err),
+        )
+    })?;
+    if let Err(err) = file.write_all(html.as_bytes()).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(AppError::new(
+            ErrorCode::EXPORT_FAILED,
+            format!("写入 HTML 导出文件失败 ({}): {}", target_path.display(), err),
+        ));
+    }
+    drop(file);
+
+    if let Err(err) = std::fs::rename(&tmp_path, &target_path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(AppError::new(
+            ErrorCode::EXPORT_FAILED,
+            format!("保存 HTML 导出文件失败 ({}): {}", target_path.display(), err),
+        ));
+    }
+
+    let display_path = canonicalize_display_path(&target_path)
+        .unwrap_or_else(|_| target_path.to_string_lossy().into_owned());
+
+    Ok(ExportHtmlResult {
+        saved_path: Some(display_path),
+        missing_assets,
+    })
+}
+
+#[tauri::command]
+pub fn check_assets_for_export(asset_rel_paths: Vec<String>) -> Result<Vec<String>, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    check_assets_for_export_in(&storage_dir, &asset_rel_paths)
 }
