@@ -380,7 +380,7 @@ pub async fn export_pdf(
         )
     })?;
 
-    export_webview_to_pdf(&webview, &target_path)?;
+    export_webview_to_pdf(&webview, &target_path).await?;
 
     let display_path = canonicalize_display_path(&target_path)
         .unwrap_or_else(|_| target_path.to_string_lossy().into_owned());

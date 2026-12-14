@@ -998,7 +998,7 @@ body,
 @media print {
   @page {
     size: auto;
-    margin: 25mm 25mm;
+    margin: 18mm 18mm;
   }
 
   :root,
