@@ -2,7 +2,8 @@
 import { indentMore, undo } from "@codemirror/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const PERF_BUDGET_MS = process.env.CI ? 250 : 30;
+const IS_CI = Boolean((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.CI);
+const PERF_BUDGET_MS = IS_CI ? 250 : 30;
 import { createHistoryModal, formatRelativeTime } from "./components/history-modal";
 import { createSlashPopover } from "./components/slash-popover";
 import { bootstrapWorkspace, type CloseRequestEvent } from "./main";
