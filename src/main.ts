@@ -205,6 +205,7 @@ function renderShell(root: HTMLElement): void {
             <span>主题</span>
           </button>
           <button type="button" class="menu-btn" id="exportBtn" title="导出文档" aria-haspopup="menu" disabled>导出 ▾</button>
+          <button type="button" class="menu-btn" id="printBtn" title="打印文档" disabled>打印</button>
           <span class="save-pill" id="savePill">
             <span class="save-dot blocked" id="saveDot"></span>
             <span id="saveText">等待配置存储路径</span>
@@ -311,6 +312,7 @@ export async function bootstrapWorkspace(
   const pathBtnEl = root.querySelector<HTMLButtonElement>("#pathBtn")!;
   const topThemeBtnEl = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
   const exportBtnEl = root.querySelector<HTMLButtonElement>("#exportBtn")!;
+  const printBtnEl = root.querySelector<HTMLButtonElement>("#printBtn")!;
   const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
   const saveDotEl = root.querySelector<HTMLElement>("#saveDot")!;
   const saveTextEl = root.querySelector<HTMLElement>("#saveText")!;
@@ -898,6 +900,7 @@ export async function bootstrapWorkspace(
     pathBtnEl.disabled = false;
     topThemeBtnEl.disabled = false;
     exportBtnEl.disabled = false;
+    printBtnEl.disabled = false;
     syncScrollBtnEl.disabled = false;
     themeBtnEl.disabled = false;
     updateWordCount("");
@@ -1024,16 +1027,20 @@ export async function bootstrapWorkspace(
     return assetCacheEpoch > 0 ? `${baseUrl}?v=${assetCacheEpoch}` : baseUrl;
   };
 
+  const getActiveDocumentStem = (): string => {
+    const rawName = docSaveSnapshot.filename;
+    if (rawName && rawName !== "--") {
+      return rawName.replace(/\.md$/i, "") || "untitled";
+    }
+    return "untitled";
+  };
+
   async function handleExportHtml(): Promise<void> {
     if (!canRunTopbarAction() || !editor) return;
     exportInProgress = true;
     try {
       const markdown = editor.getValue();
-      const rawName = docSaveSnapshot.filename;
-      const stem =
-        rawName && rawName !== "--"
-          ? rawName.replace(/\.md$/i, "") || "untitled"
-          : "untitled";
+      const stem = getActiveDocumentStem();
       const defaultFilename = `${stem}.html`;
       const renderedBodyHtml = renderMarkdownForExport(markdown);
       const assetRefs = extractImageReferences(markdown);
@@ -1054,11 +1061,12 @@ export async function bootstrapWorkspace(
     }
   }
 
-  async function handleExportPdf(): Promise<void> {
+  async function runSystemPrintFlow(actionLabel: string): Promise<void> {
     if (!canRunTopbarAction() || !editor) return;
     exportInProgress = true;
     const prevPreviewScrollTop = previewPaneEl.scrollTop;
     const prevEditorScrollTop = editor.view.scrollDOM.scrollTop;
+    const prevTitle = typeof document !== "undefined" ? document.title : "Markdown Cat";
     for (const stale of Array.from(document.body.querySelectorAll(".print-document"))) {
       stale.remove();
     }
@@ -1105,6 +1113,9 @@ export async function bootstrapWorkspace(
           printContainer.remove();
           printContainer = null;
         }
+        if (typeof document !== "undefined") {
+          document.title = prevTitle;
+        }
         previewPaneEl.scrollTop = prevPreviewScrollTop;
         if (editor) {
           editor.view.scrollDOM.scrollTop = prevEditorScrollTop;
@@ -1114,6 +1125,9 @@ export async function bootstrapWorkspace(
       afterPrintHandler = () => {
         cleanupPrintDom();
       };
+      if (typeof document !== "undefined") {
+        document.title = getActiveDocumentStem();
+      }
       if (typeof window !== "undefined") {
         window.addEventListener("afterprint", afterPrintHandler, { once: true });
         if (isTauriRuntime) {
@@ -1128,7 +1142,10 @@ export async function bootstrapWorkspace(
         cleanupPrintDom();
       }
     } catch (err) {
-      toast.show(`导出 PDF 失败：${formatErrorMessage(err)}`, "error");
+      toast.show(`${actionLabel}失败：${formatErrorMessage(err)}`, "error");
+      if (typeof document !== "undefined") {
+        document.title = prevTitle;
+      }
       if (printContainer) {
         printContainer.remove();
         printContainer = null;
@@ -1137,6 +1154,9 @@ export async function bootstrapWorkspace(
       if (!isTauriRuntime) {
         if (afterPrintHandler && typeof window !== "undefined") {
           window.removeEventListener("afterprint", afterPrintHandler);
+        }
+        if (typeof document !== "undefined") {
+          document.title = prevTitle;
         }
         if (printContainer) {
           printContainer.remove();
@@ -1148,6 +1168,14 @@ export async function bootstrapWorkspace(
       }
       exportInProgress = false;
     }
+  }
+
+  async function handleExportPdf(): Promise<void> {
+    await runSystemPrintFlow("导出 PDF");
+  }
+
+  async function handlePrint(): Promise<void> {
+    await runSystemPrintFlow("打印");
   }
 
   const handleNewDocument = async () => {
@@ -1225,6 +1253,13 @@ export async function bootstrapWorkspace(
     closeSlashPopover();
     themePopover.close(false);
     exportPopover.toggle(exportBtnEl);
+  });
+  printBtnEl.addEventListener("click", () => {
+    if (!canRunTopbarAction()) return;
+    closeSlashPopover();
+    themePopover.close(false);
+    exportPopover.close(false);
+    void handlePrint();
   });
   themeBtnEl.addEventListener("click", () => {
     if (!canRunTopbarAction()) return;

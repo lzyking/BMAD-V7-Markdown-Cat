@@ -2219,7 +2219,11 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
     );
 
     const client = makeClient({ checkAssetsForExport });
+    const prevDocTitle = document.title;
+    document.title = "Markdown Cat";
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
+      // Save-as-PDF filename defaults to document.title
+      expect(document.title).toBe("20261213-154800");
       // During window.print(), .print-document must be mounted without external http(s) imgs
       const printDoc = document.body.querySelector<HTMLElement>(".print-document");
       expect(printDoc).not.toBeNull();
@@ -2278,9 +2282,19 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
       await flushAsync();
 
       expect(printSpy).toHaveBeenCalledTimes(1);
-      // Broken decode fell back cleanly, and .print-document was unmounted after print
+      // Broken decode fell back cleanly, title restored, and .print-document was unmounted after print
+      expect(document.title).toBe("Markdown Cat");
       expect(document.body.querySelector(".print-document")).toBeNull();
       expect(previewPane.scrollTop).toBe(42);
+
+      // Standalone topbar Print button (#printBtn) triggers print flow independently
+      checkAssetsForExport.mockResolvedValueOnce([]);
+      const printBtn = root.querySelector<HTMLButtonElement>("#printBtn")!;
+      expect(printBtn.disabled).toBe(false);
+      printBtn.click();
+      await flushAsync();
+      expect(printSpy).toHaveBeenCalledTimes(2);
+      expect(document.title).toBe("Markdown Cat");
 
       // Also test keyboard navigation & cleanup when window.print throws
       printSpy.mockImplementationOnce(() => {
@@ -2299,6 +2313,7 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
       if (origComplete) Object.defineProperty(HTMLImageElement.prototype, "complete", origComplete);
       if (origNaturalWidth) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", origNaturalWidth);
       printSpy.mockRestore();
+      document.title = prevDocTitle;
       runtime.destroy();
     }
   });
