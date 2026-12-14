@@ -1171,7 +1171,68 @@ export async function bootstrapWorkspace(
   }
 
   async function handleExportPdf(): Promise<void> {
-    await runSystemPrintFlow("导出 PDF");
+    if (!canRunTopbarAction() || !editor) return;
+    exportInProgress = true;
+    const prevPreviewScrollTop = previewPaneEl.scrollTop;
+    const prevEditorScrollTop = editor.view.scrollDOM.scrollTop;
+    const prevTitle = typeof document !== "undefined" ? document.title : "Markdown Cat";
+    for (const stale of Array.from(document.body.querySelectorAll(".print-document"))) {
+      stale.remove();
+    }
+    let printContainer: HTMLElement | null = null;
+
+    try {
+      const markdown = editor.getValue();
+      const stem = getActiveDocumentStem();
+      const assetRefs = extractImageReferences(markdown);
+      const issues = await client.checkAssetsForExport(assetRefs);
+      const issueSet = new Set(issues.map((s) => s.trim()));
+
+      if (issues.length > 0) {
+        toast.show(formatMissingAssetsWarning(issues), "warn");
+      }
+
+      const safePdfHtml = renderMarkdownForPdf(markdown, {
+        resolveLocalAsset: resolveLocalAssetForPrint,
+        isIssueAsset: (rawSrc) => issueSet.has(rawSrc),
+      });
+      const article = document.createElement("article");
+      article.className = "markdown-preview";
+      article.innerHTML = safePdfHtml;
+
+      printContainer = document.createElement("div");
+      printContainer.className = "print-document";
+      printContainer.appendChild(article);
+      document.body.appendChild(printContainer);
+
+      await waitForPrintImages(printContainer, PRINT_IMAGE_DECODE_TIMEOUT_MS);
+
+      if (typeof document !== "undefined") {
+        document.title = stem;
+      }
+      const savedPath = await client.exportPdf(`${stem}.pdf`);
+      if (savedPath === null) {
+        return;
+      }
+      if (issues.length === 0) {
+        toast.show("已导出为分页 PDF", "info");
+      }
+    } catch (err) {
+      toast.show(`导出 PDF 失败：${formatErrorMessage(err)}`, "error");
+    } finally {
+      if (typeof document !== "undefined") {
+        document.title = prevTitle;
+      }
+      if (printContainer) {
+        printContainer.remove();
+        printContainer = null;
+      }
+      previewPaneEl.scrollTop = prevPreviewScrollTop;
+      if (editor) {
+        editor.view.scrollDOM.scrollTop = prevEditorScrollTop;
+      }
+      exportInProgress = false;
+    }
   }
 
   async function handlePrint(): Promise<void> {

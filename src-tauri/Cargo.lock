@@ -1669,6 +1669,7 @@ name = "markdown-cat"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "objc2",
  "roxmltree",
  "serde",
  "serde_json",

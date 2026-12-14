@@ -93,6 +93,7 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
       saved_path: "/Users/alice/Desktop/20261213-154800.html",
       missing_assets: [],
     }),
+    exportPdf: vi.fn().mockResolvedValue("/Users/alice/Desktop/20261213-154800.pdf"),
     checkAssetsForExport: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
@@ -2208,7 +2209,7 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
     runtime.destroy();
   });
 
-  it("E03-REQ-09 / E03-REQ-11 / E03-REQ-12: PDF export guards re-entry, warns before print, strips external imgs, waits decode with fallback, and unmounts cleanly", async () => {
+  it("E03-REQ-09 / E03-REQ-11 / E03-REQ-12: PDF export skips system print dialog, guards re-entry, warns before save, strips external imgs, and unmounts cleanly; Print button runs window.print", async () => {
     const root = makeRoot();
     let resolveCheck!: (issues: string[]) => void;
     const checkAssetsForExport = vi.fn(
@@ -2217,22 +2218,26 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
           resolveCheck = resolve;
         })
     );
-
-    const client = makeClient({ checkAssetsForExport });
-    const prevDocTitle = document.title;
-    document.title = "Markdown Cat";
-    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
-      // Save-as-PDF filename defaults to document.title
+    const exportPdf = vi.fn().mockImplementation(async (filename: string) => {
+      expect(filename).toBe("20261213-154800.pdf");
       expect(document.title).toBe("20261213-154800");
-      // During window.print(), .print-document must be mounted without external http(s) imgs
       const printDoc = document.body.querySelector<HTMLElement>(".print-document");
       expect(printDoc).not.toBeNull();
       const mountedImgs = Array.from(printDoc!.querySelectorAll("img"));
       for (const img of mountedImgs) {
         expect(img.getAttribute("src")).not.toMatch(/^https?:/i);
       }
-      // Consolidated warning must already be visible before window.print()
       expect(root.querySelectorAll(".toast-item.toast-warn").length).toBe(1);
+      return "/Users/alice/Desktop/20261213-154800.pdf";
+    });
+
+    const client = makeClient({ checkAssetsForExport, exportPdf });
+    const prevDocTitle = document.title;
+    document.title = "Markdown Cat";
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.title).toBe("20261213-154800");
+      const printDoc = document.body.querySelector<HTMLElement>(".print-document");
+      expect(printDoc).not.toBeNull();
     });
 
     const runtime = await bootstrapWorkspace(root, {
@@ -2281,33 +2286,32 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
       resolveCheck(["https://example.com/tracker.png"]);
       await flushAsync();
 
-      expect(printSpy).toHaveBeenCalledTimes(1);
-      // Broken decode fell back cleanly, title restored, and .print-document was unmounted after print
+      expect(exportPdf).toHaveBeenCalledTimes(1);
+      expect(printSpy).not.toHaveBeenCalled();
       expect(document.title).toBe("Markdown Cat");
       expect(document.body.querySelector(".print-document")).toBeNull();
       expect(previewPane.scrollTop).toBe(42);
 
-      // Standalone topbar Print button (#printBtn) triggers print flow independently
-      checkAssetsForExport.mockResolvedValueOnce([]);
-      const printBtn = root.querySelector<HTMLButtonElement>("#printBtn")!;
-      expect(printBtn.disabled).toBe(false);
-      printBtn.click();
-      await flushAsync();
-      expect(printSpy).toHaveBeenCalledTimes(2);
-      expect(document.title).toBe("Markdown Cat");
-
-      // Also test keyboard navigation & cleanup when window.print throws
-      printSpy.mockImplementationOnce(() => {
-        throw new Error("print cancelled");
-      });
+      // Cancel native PDF save dialog -> aborts silently without error toast
+      exportPdf.mockResolvedValueOnce(null);
       checkAssetsForExport.mockResolvedValueOnce([]);
       exportBtn.click();
       exportPopover.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
       exportPopover.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await flushAsync();
 
+      expect(exportPdf).toHaveBeenCalledTimes(2);
       expect(document.body.querySelector(".print-document")).toBeNull();
-      expect(root.querySelectorAll(".toast-item.toast-error").length).toBe(1);
+      expect(root.querySelectorAll(".toast-item.toast-error").length).toBe(0);
+
+      // Standalone topbar Print button (#printBtn) triggers system print flow independently
+      checkAssetsForExport.mockResolvedValueOnce([]);
+      const printBtn = root.querySelector<HTMLButtonElement>("#printBtn")!;
+      expect(printBtn.disabled).toBe(false);
+      printBtn.click();
+      await flushAsync();
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      expect(document.title).toBe("Markdown Cat");
     } finally {
       if (origDecode) Object.defineProperty(HTMLImageElement.prototype, "decode", origDecode);
       if (origComplete) Object.defineProperty(HTMLImageElement.prototype, "complete", origComplete);

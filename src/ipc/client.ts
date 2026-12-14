@@ -89,6 +89,7 @@ export interface HostIpcClient {
     title: string,
     missingAssetCheckPaths: string[]
   ): Promise<ExportHtmlResult>;
+  exportPdf(defaultFilename: string): Promise<string | null>;
   checkAssetsForExport(assetRelPaths: string[]): Promise<string[]>;
 }
 
@@ -165,6 +166,9 @@ export const ipcClient: HostIpcClient = {
       title,
       missingAssetCheckPaths,
     });
+  },
+  exportPdf(defaultFilename: string) {
+    return invoke<string | null>("export_pdf", { defaultFilename });
   },
   checkAssetsForExport(assetRelPaths: string[]) {
     return invoke<string[]>("check_assets_for_export", { assetRelPaths });

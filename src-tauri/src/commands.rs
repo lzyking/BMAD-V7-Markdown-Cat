@@ -22,6 +22,7 @@ use crate::config::{
     WorkspaceInitPayload,
 };
 use crate::error::{AppError, ErrorCode};
+use crate::pdf_export::export_webview_to_pdf;
 
 pub struct StartupState {
     pub t0: Instant,
@@ -325,4 +326,64 @@ pub async fn export_html(
 pub fn check_assets_for_export(asset_rel_paths: Vec<String>) -> Result<Vec<String>, AppError> {
     let storage_dir = resolve_configured_storage_dir()?;
     check_assets_for_export_in(&storage_dir, &asset_rel_paths)
+}
+
+fn sanitize_export_pdf_filename(default_filename: &str) -> String {
+    let base = default_filename
+        .trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if base.is_empty() || base == "." || base == ".." {
+        return "untitled.pdf".to_string();
+    }
+    if base.to_ascii_lowercase().ends_with(".pdf") {
+        base.to_string()
+    } else {
+        format!("{}.pdf", base)
+    }
+}
+
+#[tauri::command]
+pub async fn export_pdf(
+    app: tauri::AppHandle,
+    webview: tauri::WebviewWindow,
+    default_filename: String,
+) -> Result<Option<String>, AppError> {
+    let safe_filename = sanitize_export_pdf_filename(&default_filename);
+
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("导出为 PDF")
+            .set_file_name(&safe_filename)
+            .add_filter("PDF 文件", &["pdf"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法打开 PDF 导出保存框: {}", err),
+        )
+    })?;
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let target_path = file_path.into_path().map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法解析 PDF 导出路径: {}", err),
+        )
+    })?;
+
+    export_webview_to_pdf(&webview, &target_path)?;
+
+    let display_path = canonicalize_display_path(&target_path)
+        .unwrap_or_else(|_| target_path.to_string_lossy().into_owned());
+
+    Ok(Some(display_path))
 }
