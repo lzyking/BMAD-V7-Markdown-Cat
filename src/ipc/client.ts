@@ -9,7 +9,9 @@ export type ErrorCode =
   | "FILE_READ_FAILED"
   | "FILE_WRITE_FAILED"
   | "INVALID_PATH"
-  | "DIALOG_FAILED";
+  | "DIALOG_FAILED"
+  | "UNSUPPORTED_IMAGE_FORMAT"
+  | "IMAGE_TOO_LARGE";
 
 export interface AppError {
   code: ErrorCode;
@@ -54,6 +56,13 @@ export interface DocumentContent {
   mtime_ms: number;
 }
 
+export interface ImportImageResult {
+  relative_path: string;
+  full_path: string;
+  filename: string;
+  renamed_on_conflict: boolean;
+}
+
 export interface HostIpcClient {
   initWorkspace(): Promise<WorkspaceInitPayload>;
   validateAndSaveStorageDir(path: string): Promise<StorageConfig>;
@@ -65,6 +74,9 @@ export interface HostIpcClient {
   listDocuments(): Promise<DocumentListItem[]>;
   readDocument(path: string): Promise<DocumentContent>;
   reportUiReady(): Promise<number>;
+  importImageFromPath(sourcePath: string): Promise<ImportImageResult>;
+  importImageFromBytes(filenameHint: string, bytes: number[]): Promise<ImportImageResult>;
+  pickImageFile(): Promise<string | null>;
 }
 
 export function isAppError(err: unknown): err is AppError {
@@ -118,5 +130,14 @@ export const ipcClient: HostIpcClient = {
   },
   reportUiReady() {
     return invoke<number>("report_ui_ready");
+  },
+  importImageFromPath(sourcePath: string) {
+    return invoke<ImportImageResult>("import_image_from_path", { sourcePath });
+  },
+  importImageFromBytes(filenameHint: string, bytes: number[]) {
+    return invoke<ImportImageResult>("import_image_from_bytes", { filenameHint, bytes });
+  },
+  pickImageFile() {
+    return invoke<string | null>("pick_image_file");
   },
 };

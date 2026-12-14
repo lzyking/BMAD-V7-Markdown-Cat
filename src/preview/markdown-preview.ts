@@ -1,7 +1,9 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import MarkdownIt from "markdown-it";
 
 const ALLOWED_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
 const ALLOWED_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i;
+const SAFE_REL_ASSET_RE = /^\.\/assets\/([A-Za-z0-9._-]+)$/;
 
 export function isSafeUri(rawUrl: string): boolean {
   const compact = rawUrl.replace(/[\u0000-\u0020\u007f]+/g, "").trim();
@@ -79,6 +81,46 @@ const singletonMarkdownIt = new MarkdownIt({
 singletonMarkdownIt.validateLink = isSafeUri;
 installTaskListPlugin(singletonMarkdownIt);
 
+const defaultImageRenderer =
+  singletonMarkdownIt.renderer.rules.image ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+
+singletonMarkdownIt.renderer.rules.image = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  const srcIdx = token.attrIndex("src");
+  if (
+    srcIdx >= 0 &&
+    env &&
+    typeof (env as { resolveRelativeAsset?: unknown }).resolveRelativeAsset === "function"
+  ) {
+    const rawSrc = String(token.attrs![srcIdx][1]);
+    const resolved = (env as { resolveRelativeAsset: (s: string) => string | null }).resolveRelativeAsset(
+      rawSrc
+    );
+    if (resolved) {
+      token.attrs![srcIdx][1] = resolved;
+    }
+  }
+  return defaultImageRenderer(tokens, idx, options, env, self);
+};
+
+export function extractSafeRelativeAssetFilename(rawSrc: string): string | null {
+  const trimmed = rawSrc.trim();
+  const match = SAFE_REL_ASSET_RE.exec(trimmed);
+  if (!match) return null;
+  const filename = match[1];
+  if (!filename || filename === "." || filename === ".." || filename.includes("..")) {
+    return null;
+  }
+  return filename;
+}
+
+export interface MarkdownPreviewOptions {
+  getStorageDir?: () => string;
+  getCacheEpoch?: () => number;
+  resolveAssetSrc?: (fullPath: string) => string;
+}
+
 export interface MarkdownPreviewController {
   scheduleRender(markdown: string): void;
   renderNow(markdown: string): number;
@@ -86,7 +128,10 @@ export interface MarkdownPreviewController {
   destroy(): void;
 }
 
-export function createMarkdownPreview(container: HTMLElement): MarkdownPreviewController {
+export function createMarkdownPreview(
+  container: HTMLElement,
+  previewOptions: MarkdownPreviewOptions = {}
+): MarkdownPreviewController {
   container.innerHTML = "";
 
   const article = document.createElement("article");
@@ -107,6 +152,20 @@ export function createMarkdownPreview(container: HTMLElement): MarkdownPreviewCo
 
   container.addEventListener("click", handleLinkClick);
 
+  const resolveRelativeAsset = (rawSrc: string): string | null => {
+    const filename = extractSafeRelativeAssetFilename(rawSrc);
+    if (!filename) return null;
+    const storageDir = previewOptions.getStorageDir?.() ?? "";
+    if (!storageDir) return null;
+    const cleanDir = storageDir.replace(/[\\/]+$/, "");
+    const fullPath = `${cleanDir}/assets/${filename}`;
+    const baseUrl = previewOptions.resolveAssetSrc
+      ? previewOptions.resolveAssetSrc(fullPath)
+      : convertFileSrc(fullPath);
+    const epoch = previewOptions.getCacheEpoch?.() ?? 0;
+    return epoch > 0 ? `${baseUrl}?v=${epoch}` : baseUrl;
+  };
+
   const renderNow = (markdown: string): number => {
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
@@ -114,7 +173,10 @@ export function createMarkdownPreview(container: HTMLElement): MarkdownPreviewCo
     }
     const prevScrollTop = container.scrollTop;
     const start = performance.now();
-    article.innerHTML = markdown.length > 0 ? singletonMarkdownIt.render(markdown) : "";
+    article.innerHTML =
+      markdown.length > 0
+        ? singletonMarkdownIt.render(markdown, { resolveRelativeAsset })
+        : "";
     container.scrollTop = prevScrollTop;
     return performance.now() - start;
   };

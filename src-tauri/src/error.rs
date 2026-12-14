@@ -12,6 +12,8 @@ pub enum ErrorCode {
     FILE_WRITE_FAILED,
     INVALID_PATH,
     DIALOG_FAILED,
+    UNSUPPORTED_IMAGE_FORMAT,
+    IMAGE_TOO_LARGE,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

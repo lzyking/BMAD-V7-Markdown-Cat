@@ -21,6 +21,8 @@ export interface MarkdownEditorOptions {
   onChange: (content: string) => void;
   onUpdate?: (update: ViewUpdate) => void;
   onSlashKey?: (key: SlashNavigationKey, view: EditorView) => boolean;
+  onDropFiles?: (files: FileList, view: EditorView, event: DragEvent) => boolean;
+  onPasteImage?: (clipboardData: DataTransfer, view: EditorView, event: ClipboardEvent) => boolean;
 }
 
 export interface MarkdownEditorController {
@@ -150,6 +152,28 @@ export function createMarkdownEditor(
         options.onChange(update.state.doc.toString());
       }
       options.onUpdate?.(update);
+    }),
+    EditorView.domEventHandlers({
+      drop: (event, view) => {
+        if (!options.onDropFiles || !event.dataTransfer?.files?.length) {
+          return false;
+        }
+        const handled = options.onDropFiles(event.dataTransfer.files, view, event);
+        if (handled) {
+          event.preventDefault();
+        }
+        return handled;
+      },
+      paste: (event, view) => {
+        if (!options.onPasteImage || !event.clipboardData) {
+          return false;
+        }
+        const handled = options.onPasteImage(event.clipboardData, view, event);
+        if (handled) {
+          event.preventDefault();
+        }
+        return handled;
+      },
     }),
   ];
 

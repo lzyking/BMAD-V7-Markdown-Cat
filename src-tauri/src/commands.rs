@@ -3,8 +3,10 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use chrono::Local;
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+use crate::assets::{import_image_from_bytes_in, import_image_from_path_in, ImportImageResult};
 
 use crate::config::{
     allocate_blank_filename_in, default_config_path, expand_tilde, init_workspace_at,
@@ -28,18 +30,37 @@ impl StartupState {
     }
 }
 
-#[tauri::command]
-pub fn init_workspace() -> Result<WorkspaceInitPayload, AppError> {
-    let home_dir = resolve_home_dir()?;
-    let config_path = default_config_path(&home_dir);
-    init_workspace_at(&config_path, &home_dir)
+fn allow_assets_scope(app: &tauri::AppHandle, storage_dir: &Path) {
+    let assets_dir = storage_dir.join("assets");
+    let target = std::fs::canonicalize(&assets_dir).unwrap_or(assets_dir);
+    let _ = app.asset_protocol_scope().allow_directory(&target, true);
 }
 
 #[tauri::command]
-pub fn validate_and_save_storage_dir(path: String) -> Result<StorageConfig, AppError> {
+pub fn init_workspace(app: tauri::AppHandle) -> Result<WorkspaceInitPayload, AppError> {
     let home_dir = resolve_home_dir()?;
     let config_path = default_config_path(&home_dir);
-    validate_and_save_storage_dir_at(&config_path, &home_dir, &path)
+    let payload = init_workspace_at(&config_path, &home_dir)?;
+    if payload.is_dir_valid {
+        if let Some(cfg) = payload.config.as_ref() {
+            let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+            allow_assets_scope(&app, &storage_dir);
+        }
+    }
+    Ok(payload)
+}
+
+#[tauri::command]
+pub fn validate_and_save_storage_dir(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<StorageConfig, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    let cfg = validate_and_save_storage_dir_at(&config_path, &home_dir, &path)?;
+    let storage_dir = expand_tilde(&cfg.storage_dir, &home_dir);
+    allow_assets_scope(&app, &storage_dir);
+    Ok(cfg)
 }
 
 #[tauri::command]
@@ -133,4 +154,58 @@ pub fn report_ui_ready(state: State<'_, StartupState>) -> u64 {
         eprintln!("[telemetry] cold_start_ms={}", elapsed_ms);
         elapsed_ms
     })
+}
+
+#[tauri::command]
+pub fn import_image_from_path(
+    app: tauri::AppHandle,
+    source_path: String,
+) -> Result<ImportImageResult, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    let result = import_image_from_path_in(&storage_dir, &source_path)?;
+    allow_assets_scope(&app, &storage_dir);
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn import_image_from_bytes(
+    app: tauri::AppHandle,
+    filename_hint: String,
+    bytes: Vec<u8>,
+) -> Result<ImportImageResult, AppError> {
+    let storage_dir = resolve_configured_storage_dir()?;
+    let result = import_image_from_bytes_in(&storage_dir, &filename_hint, &bytes)?;
+    allow_assets_scope(&app, &storage_dir);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn pick_image_file(app: tauri::AppHandle) -> Result<Option<String>, AppError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("选择图片")
+            .add_filter("图片文件", &["png", "jpg", "jpeg", "webp", "gif", "svg"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法打开图片选择框: {}", err),
+        )
+    })?;
+
+    match picked {
+        None => Ok(None),
+        Some(file_path) => {
+            let path = file_path.into_path().map_err(|err| {
+                AppError::new(
+                    ErrorCode::DIALOG_FAILED,
+                    format!("无法解析所选图片路径: {}", err),
+                )
+            })?;
+            Ok(Some(path.to_string_lossy().into_owned()))
+        }
+    }
 }

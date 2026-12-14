@@ -1,3 +1,4 @@
+pub mod assets;
 pub mod commands;
 pub mod config;
 pub mod error;
@@ -6,9 +7,9 @@ pub mod windows_guard;
 use std::time::Instant;
 
 use commands::{
-    allocate_blank_filename, init_workspace, list_documents, pick_storage_dir, read_document,
-    report_ui_ready, save_document, update_split_ratio, update_theme,
-    validate_and_save_storage_dir, StartupState,
+    allocate_blank_filename, import_image_from_bytes, import_image_from_path, init_workspace,
+    list_documents, pick_image_file, pick_storage_dir, read_document, report_ui_ready,
+    save_document, update_split_ratio, update_theme, validate_and_save_storage_dir, StartupState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -27,6 +28,9 @@ pub fn run(t0: Instant) {
             list_documents,
             read_document,
             report_ui_ready,
+            import_image_from_path,
+            import_image_from_bytes,
+            pick_image_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Markdown Cat");

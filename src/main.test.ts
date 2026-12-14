@@ -69,6 +69,19 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
       mtime_ms: Date.now(),
     }),
     reportUiReady: vi.fn().mockResolvedValue(42),
+    importImageFromPath: vi.fn().mockResolvedValue({
+      relative_path: "./assets/diagram.png",
+      full_path: "/Users/alice/Documents/MarkdownCat/assets/diagram.png",
+      filename: "diagram.png",
+      renamed_on_conflict: false,
+    }),
+    importImageFromBytes: vi.fn().mockResolvedValue({
+      relative_path: "./assets/pasted.png",
+      full_path: "/Users/alice/Documents/MarkdownCat/assets/pasted.png",
+      filename: "pasted.png",
+      renamed_on_conflict: false,
+    }),
+    pickImageFile: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
 }
@@ -1342,8 +1355,8 @@ describe("theme-manager, theme-popover, and persistence isolation (E02-REQ-09..1
 });
 
 describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OKR-4)", () => {
-  it("matches line-start/whitespace '/', suppresses URLs/paths, and filters 13 commands case-insensitively", () => {
-    expect(SLASH_COMMANDS).toHaveLength(13);
+  it("matches line-start/whitespace '/', suppresses URLs/paths, and filters 14 commands case-insensitively", () => {
+    expect(SLASH_COMMANDS).toHaveLength(14);
 
     expect(matchSlashTrigger("/", 1)).toEqual({ query: "", matchStartInLine: 0 });
     expect(matchSlashTrigger("hello /to", 9)).toEqual({ query: "to", matchStartInLine: 6 });
@@ -1357,7 +1370,7 @@ describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OK
     expect(matchSlashTrigger("a/b", 3)).toBeNull();
 
     // Case-insensitive filtering
-    expect(filterSlashCommands("")).toHaveLength(13);
+    expect(filterSlashCommands("")).toHaveLength(14);
     expect(filterSlashCommands("TO").map((c) => c.id)).toEqual(["todo"]);
     expect(filterSlashCommands("标题").map((c) => c.id)).toEqual(["h1", "h2", "h3", "h4"]);
     expect(filterSlashCommands("nonexistent")).toEqual([]);
@@ -1378,14 +1391,14 @@ describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OK
       userEvent: "input.type",
     });
     expect(popover.classList.contains("open")).toBe(true);
-    expect(popover.querySelectorAll(".slash-item")).toHaveLength(13);
+    expect(popover.querySelectorAll(".slash-item")).toHaveLength(14);
     expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("h1");
 
     // ArrowUp wraps to last item ('link'), ArrowDown wraps back to 'h1'
     view.contentDOM.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
     );
-    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("link");
+    expect(popover.querySelector(".slash-item.active")?.getAttribute("data-cmd-id")).toBe("image");
     view.contentDOM.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
     );
@@ -1755,5 +1768,315 @@ describe("slash-commands, slash-popover, and CM6 integration (E02-REQ-01..05, OK
     expect(themeElapsed).toBeLessThanOrEqual(30);
 
     runtime.destroy();
+  });
+});
+
+describe("portable image insertion and ./assets/ preview (E03-REQ-04..08, AD-12, AD-14)", () => {
+  const flushAsync = async (ticks = 6) => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  };
+
+  it("inserts image via '/' image command, handles cancel, and shows toast on rejection", async () => {
+    const root = makeRoot();
+    const pickImageFile = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce("/tmp/my (diagram).png")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("/tmp/bad.png");
+    const importImageFromPath = vi
+      .fn()
+      .mockResolvedValueOnce({
+        relative_path: "./assets/my-diagram.png",
+        full_path: "/Users/alice/Documents/MarkdownCat/assets/my-diagram.png",
+        filename: "my-diagram.png",
+        renamed_on_conflict: true,
+      })
+      .mockRejectedValueOnce({
+        code: "UNSUPPORTED_IMAGE_FORMAT",
+        message: "图片内容与扩展名不匹配或格式不受支持",
+      });
+
+    const client = makeClient({ pickImageFile, importImageFromPath });
+    const runtime = await bootstrapWorkspace(root, client);
+    const editor = runtime.editor!;
+
+    // Trigger /image
+    editor.view.dispatch({
+      changes: { from: 0, to: 0, insert: "/image" },
+      selection: { anchor: 6 },
+    });
+    const popover = root.querySelector<HTMLElement>(".slash-popover")!;
+    expect(popover.classList.contains("open")).toBe(true);
+    const clickImageCmd = () => {
+      const btn = Array.from(popover.querySelectorAll<HTMLButtonElement>(".slash-item")).find(
+        (el) => el.textContent?.includes("图片")
+      );
+      expect(btn).toBeTruthy();
+      btn!.click();
+    };
+    clickImageCmd();
+    await flushAsync();
+
+    expect(pickImageFile).toHaveBeenCalledTimes(1);
+    expect(importImageFromPath).toHaveBeenCalledWith("/tmp/my (diagram).png");
+    expect(editor.getValue()).toBe("![my-diagram](./assets/my-diagram.png)");
+    expect(root.querySelector(".toast-item")?.textContent).toContain("my-diagram.png");
+
+    // Cancel pick leaves doc unchanged
+    editor.view.dispatch({
+      changes: { from: editor.getValue().length, to: editor.getValue().length, insert: "\n/img" },
+      selection: { anchor: editor.getValue().length + 5 },
+    });
+    clickImageCmd();
+    await flushAsync();
+    expect(editor.getValue()).toBe("![my-diagram](./assets/my-diagram.png)\n");
+
+    // Rejection shows error toast
+    editor.view.dispatch({
+      changes: { from: editor.getValue().length, to: editor.getValue().length, insert: "/img" },
+      selection: { anchor: editor.getValue().length + 4 },
+    });
+    clickImageCmd();
+    await flushAsync();
+    expect(root.querySelector(".toast-error")?.textContent).toContain(
+      "图片内容与扩展名不匹配或格式不受支持"
+    );
+
+    runtime.destroy();
+  });
+
+  it("handles clipboard bitmap paste with timestamped filename and ignores plain-text paste", async () => {
+    const root = makeRoot();
+    const importImageFromBytes = vi.fn().mockResolvedValue({
+      relative_path: "./assets/pasted-20261214-120000-000.png",
+      full_path: "/Users/alice/Documents/MarkdownCat/assets/pasted-20261214-120000-000.png",
+      filename: "pasted-20261214-120000-000.png",
+      renamed_on_conflict: false,
+    });
+    const client = makeClient({ importImageFromBytes });
+    const runtime = await bootstrapWorkspace(root, client);
+    const editor = runtime.editor!;
+
+    // Plain-text paste is ignored by image handler and handled by CM6 normally
+    const plainPaste = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(plainPaste, "clipboardData", {
+      value: {
+        items: [{ kind: "string", type: "text/plain", getAsFile: () => null }],
+        files: [],
+        getData: (type: string) => (type === "text/plain" ? "hello" : ""),
+      },
+    });
+    editor.view.contentDOM.dispatchEvent(plainPaste);
+    await flushAsync();
+    expect(importImageFromBytes).not.toHaveBeenCalled();
+
+    // Image bitmap paste
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "image.png", {
+      type: "image/png",
+    });
+    Object.defineProperty(pngFile, "arrayBuffer", {
+      value: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+    });
+
+    const imgPaste = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(imgPaste, "clipboardData", {
+      value: {
+        items: [{ kind: "file", type: "image/png", getAsFile: () => pngFile }],
+        files: [pngFile],
+        getData: () => "",
+      },
+    });
+    editor.view.contentDOM.dispatchEvent(imgPaste);
+    await flushAsync();
+
+    expect(imgPaste.defaultPrevented).toBe(true);
+    expect(importImageFromBytes).toHaveBeenCalledTimes(1);
+    const [hintArg, bytesArg] = importImageFromBytes.mock.calls[0];
+    expect(hintArg).toMatch(/^pasted-\d{8}-\d{6}-\d{3}\.png$/);
+    expect(bytesArg).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect(editor.getValue()).toContain(
+      "![pasted-20261214-120000-000](./assets/pasted-20261214-120000-000.png)"
+    );
+
+    runtime.destroy();
+  });
+
+  it("handles bounded drag-drop batch and summarizes failures in one toast", async () => {
+    const root = makeRoot();
+    let callIdx = 0;
+    const importImageFromPath = vi.fn().mockImplementation(async () => {
+      callIdx += 1;
+      if (callIdx === 2) {
+        throw { code: "IMAGE_TOO_LARGE", message: "图片体积超过 10 MB 上限" };
+      }
+      return {
+        relative_path: `./assets/img-${callIdx}.png`,
+        full_path: `/Users/alice/Documents/MarkdownCat/assets/img-${callIdx}.png`,
+        filename: `img-${callIdx}.png`,
+        renamed_on_conflict: false,
+      };
+    });
+    const client = makeClient({ importImageFromPath });
+    const runtime = await bootstrapWorkspace(root, client);
+    const editor = runtime.editor!;
+
+    // Drop 12 files (batch limit is 10, 1 fails, 9 succeed, 2 skipped)
+    const files = Array.from({ length: 12 }, (_, i) => {
+      const f = new File([new Uint8Array([1])], `f${i}.png`, { type: "image/png" });
+      Object.defineProperty(f, "path", { value: `/tmp/f${i}.png` });
+      return f;
+    });
+
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as DragEvent;
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: { files },
+    });
+    editor.view.contentDOM.dispatchEvent(dropEvent);
+    await flushAsync(20);
+
+    expect(dropEvent.defaultPrevented).toBe(true);
+    expect(importImageFromPath).toHaveBeenCalledTimes(10);
+    const toastText = root.querySelector(".toast-warn")?.textContent ?? "";
+    expect(toastText).toContain("已插入 9 张图片");
+    expect(toastText).toContain("1 张失败");
+    expect(toastText).toContain("已忽略 2 张");
+
+    runtime.destroy();
+  });
+
+  it("resolves ./assets/ images via scoped asset URL, refreshes cache epoch on storage_dir switch, and blocks traversal", async () => {
+    const root = makeRoot();
+    const client = makeClient({
+      pickStorageDir: vi.fn().mockResolvedValue("/Users/alice/Documents/OtherCat"),
+      validateAndSaveStorageDir: vi.fn().mockResolvedValue({
+        version: 1,
+        storage_dir: "/Users/alice/Documents/OtherCat",
+        split_ratio: 0.6,
+      }),
+    });
+    const runtime = await bootstrapWorkspace(root, {
+      client,
+      resolveAssetSrc: (fullPath) => `asset://localhost/${encodeURIComponent(fullPath)}`,
+    });
+
+    const preview = runtime.preview!;
+    preview.renderNow(
+      "![ok](./assets/diagram.png)\n\n![bad](./assets/../secret.png)\n\n<svg><script>alert(1)</script></svg>"
+    );
+
+    const imgs = preview.getElement().querySelectorAll("img");
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0].getAttribute("src")).toBe(
+      "asset://localhost/%2FUsers%2Falice%2FDocuments%2FMarkdownCat%2Fassets%2Fdiagram.png?v=1"
+    );
+    // Traversal path is not rewritten to scoped asset URL
+    expect(imgs[1].getAttribute("src")).toBe("./assets/../secret.png");
+    // Raw HTML remains escaped (html: false)
+    expect(preview.getElement().querySelector("svg")).toBeNull();
+
+    // Switch storage_dir via path modal -> cacheEpoch increments to 2
+    root.querySelector<HTMLButtonElement>("#pathBtn")!.click();
+    await flushAsync();
+    root.querySelector<HTMLButtonElement>("#browsePathBtn")!.click();
+    await flushAsync();
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await flushAsync();
+
+    preview.renderNow("![ok](./assets/diagram.png)");
+    const updatedImg = preview.getElement().querySelector("img")!;
+    expect(updatedImg.getAttribute("src")).toBe(
+      "asset://localhost/%2FUsers%2Falice%2FDocuments%2FOtherCat%2Fassets%2Fdiagram.png?v=2"
+    );
+
+    runtime.destroy();
+  });
+
+  it("handles Tauri native drag-drop event, preserves dropped image.png filename, and refreshes preview on recovery", async () => {
+    const root = makeRoot();
+    let dragDropCb: ((event: { payload: { type: string; paths?: string[] } }) => void) | null = null;
+    const unlistenSpy = vi.fn();
+    const importImageFromPath = vi.fn().mockResolvedValue({
+      relative_path: "./assets/native.png",
+      full_path: "/Users/alice/Documents/MarkdownCat/assets/native.png",
+      filename: "native.png",
+      renamed_on_conflict: false,
+    });
+    const importImageFromBytes = vi.fn().mockResolvedValue({
+      relative_path: "./assets/image.png",
+      full_path: "/Users/alice/Documents/MarkdownCat/assets/image.png",
+      filename: "image.png",
+      renamed_on_conflict: false,
+    });
+    const saveDocument = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "DIR_NOT_WRITABLE", message: "只读目录" })
+      .mockResolvedValue({
+        full_path: "/Users/alice/Documents/RecoveredCat/20261213-154800.md",
+        mtime_ms: Date.now(),
+      });
+
+    const client = makeClient({
+      importImageFromPath,
+      importImageFromBytes,
+      saveDocument,
+      pickStorageDir: vi.fn().mockResolvedValue("/Users/alice/Documents/RecoveredCat"),
+      validateAndSaveStorageDir: vi.fn().mockResolvedValue({
+        version: 1,
+        storage_dir: "/Users/alice/Documents/RecoveredCat",
+        split_ratio: 0.6,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, {
+      client,
+      registerDragDropHandler: (cb) => {
+        dragDropCb = cb;
+        return unlistenSpy;
+      },
+      resolveAssetSrc: (fullPath) => `asset://localhost/${encodeURIComponent(fullPath)}`,
+    });
+
+    // 1. Native Tauri drag-drop event (hover ignored, drop imported)
+    dragDropCb!({ payload: { type: "over" } });
+    expect(importImageFromPath).not.toHaveBeenCalled();
+
+    dragDropCb!({ payload: { type: "drop", paths: ["/tmp/native.png"] } });
+    await flushAsync();
+    expect(importImageFromPath).toHaveBeenCalledWith("/tmp/native.png");
+    expect(runtime.editor!.getValue()).toBe("![native](./assets/native.png)");
+
+    // 2. Dropped file named image.png (without .path) keeps "image.png" hint
+    const droppedImg = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "image.png", {
+      type: "image/png",
+    });
+    Object.defineProperty(droppedImg, "arrayBuffer", {
+      value: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+    });
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as DragEvent;
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: { files: [droppedImg] },
+    });
+    runtime.editor!.view.contentDOM.dispatchEvent(dropEvent);
+    await flushAsync();
+    expect(importImageFromBytes).toHaveBeenCalledWith("image.png", [0x89, 0x50, 0x4e, 0x47]);
+
+    // 3. Recovery path switch re-renders preview with incremented cacheEpoch
+    await runtime.saveQueue!.flush();
+    expect(runtime.saveQueue!.getState()).toBe("SaveFailed");
+    root.querySelector<HTMLElement>("#savePill")!.click();
+    await flushAsync();
+    root.querySelector<HTMLButtonElement>("#browsePathBtn")!.click();
+    await flushAsync();
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await flushAsync();
+
+    const imgs = runtime.preview!.getElement().querySelectorAll("img");
+    expect(imgs.length).toBeGreaterThan(0);
+    expect(imgs[0].getAttribute("src")).toContain("RecoveredCat%2Fassets%2Fnative.png?v=2");
+
+    runtime.destroy();
+    expect(unlistenSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -136,6 +136,15 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     insert: "[链接文字](https://)",
     selection: { anchorOffset: 1, headOffset: 5 },
   },
+  {
+    id: "image",
+    label: "图片",
+    keywords: "image picture img tupian 图片 插图",
+    icon: "🖼",
+    hint: "![]()",
+    insert: "",
+    selection: { anchorOffset: 0 },
+  },
 ];
 
 const SLASH_TRIGGER_RE = /(?:^|\s)\/([^\s]*)$/;

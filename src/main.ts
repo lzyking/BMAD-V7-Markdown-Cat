@@ -7,11 +7,13 @@ import { createHistoryModal } from "./components/history-modal";
 import { createPathModal } from "./components/path-modal";
 import { createSlashPopover, type SlashAnchorCoords } from "./components/slash-popover";
 import { createThemePopover } from "./components/theme-popover";
+import { createToastContainer } from "./components/toast";
 import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
   formatErrorMessage,
   ipcClient,
   type HostIpcClient,
+  type ImportImageResult,
   type StorageConfig,
   type WorkspaceInitPayload,
 } from "./ipc/client";
@@ -32,11 +34,55 @@ export interface CloseRequestEvent {
   preventDefault(): void;
 }
 
+export interface DragDropEventLike {
+  payload: {
+    type: string;
+    paths?: string[];
+  };
+}
+
 export interface BootstrapOptions {
   client?: HostIpcClient;
   confirmDiscard?: (errorMessage: string | null) => Promise<boolean> | boolean;
   registerCloseHandler?: (handler: (event: CloseRequestEvent) => Promise<void>) => void;
+  registerDragDropHandler?: (
+    handler: (event: DragDropEventLike) => void
+  ) => Promise<() => void> | (() => void) | void;
   closeWindow?: () => Promise<void> | void;
+  resolveAssetSrc?: (fullPath: string) => string;
+}
+
+const MAX_DROP_BATCH = 10;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function mimeToImageExt(mimeType: string): string {
+  switch (mimeType.toLowerCase()) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/webp":
+      return "webp";
+    case "image/gif":
+      return "gif";
+    case "image/svg+xml":
+      return "svg";
+    case "image/png":
+    default:
+      return "png";
+  }
+}
+
+function formatPastedImageFilename(mimeType: string, now = new Date()): string {
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const pad3 = (n: number) => String(n).padStart(3, "0");
+  const datePart = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
+  const timePart = `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+  const msPart = pad3(now.getMilliseconds());
+  return `pasted-${datePart}-${timePart}-${msPart}.${mimeToImageExt(mimeType)}`;
+}
+
+function buildImageMarkdown(result: ImportImageResult): string {
+  const alt = result.filename.replace(/\.[^.]+$/, "") || "image";
+  return `![${alt}](${result.relative_path})`;
 }
 
 export interface WorkspaceRuntime {
@@ -190,7 +236,10 @@ export async function bootstrapWorkspace(
   const themeNameLabelEl = root.querySelector<HTMLElement>("#themeNameLabel")!;
 
   let unlocked = false;
+  let destroyed = false;
+  let unlistenDragDrop: (() => void) | null = null;
   let currentStorageDir = "";
+  let assetCacheEpoch = 0;
   let lastSaveError: string | null = null;
   let allowCloseWithoutFlush = false;
   let closeInProgress = false;
@@ -293,6 +342,134 @@ export async function bootstrapWorkspace(
       });
   };
 
+  const toast = createToastContainer(appShell);
+
+  const insertImportedImages = (results: ImportImageResult[]) => {
+    if (!editor || results.length === 0) return;
+    const markdown = results.map(buildImageMarkdown).join("\n");
+    const sel = editor.view.state.selection.main;
+    editor.replaceRange(sel.from, sel.to, markdown);
+    editor.focus();
+  };
+
+  const showBatchImportSummary = (
+    insertedCount: number,
+    renamed: string[],
+    failures: string[],
+    skippedCount: number
+  ) => {
+    if (failures.length > 0 || skippedCount > 0) {
+      const parts: string[] = [];
+      if (insertedCount > 0) {
+        parts.push(`已插入 ${insertedCount} 张图片`);
+      }
+      if (failures.length > 0) {
+        parts.push(`${failures.length} 张失败（${failures[0]}）`);
+      }
+      if (skippedCount > 0) {
+        parts.push(`单次最多处理 ${MAX_DROP_BATCH} 张，已忽略 ${skippedCount} 张`);
+      }
+      toast.show(parts.join("，"), insertedCount > 0 ? "warn" : "error");
+    } else if (renamed.length === 1) {
+      toast.show(`存在同名图片，已自动重命名为 ${renamed[0]}`, "info");
+    } else if (renamed.length > 1) {
+      toast.show(`存在同名图片，已自动重命名 ${renamed.length} 张图片`, "info");
+    }
+  };
+
+  const importImagePaths = async (paths: string[]) => {
+    if (!unlocked || !currentStorageDir || !editor) {
+      toast.show("请先配置存储路径并打开文档", "warn");
+      return;
+    }
+
+    const batch = paths.slice(0, MAX_DROP_BATCH);
+    const skippedCount = Math.max(0, paths.length - MAX_DROP_BATCH);
+    const inserted: ImportImageResult[] = [];
+    const renamed: string[] = [];
+    const failures: string[] = [];
+
+    for (const filePath of batch) {
+      try {
+        const res = await client.importImageFromPath(filePath);
+        inserted.push(res);
+        if (res.renamed_on_conflict) {
+          renamed.push(res.filename);
+        }
+      } catch (err) {
+        failures.push(formatErrorMessage(err));
+      }
+    }
+
+    insertImportedImages(inserted);
+    showBatchImportSummary(inserted.length, renamed, failures, skippedCount);
+  };
+
+  const importImageFileList = async (rawFiles: File[], fromClipboard: boolean) => {
+    if (!unlocked || !currentStorageDir || !editor) {
+      toast.show("请先配置存储路径并打开文档", "warn");
+      return;
+    }
+
+    const batch = rawFiles.slice(0, MAX_DROP_BATCH);
+    const skippedCount = Math.max(0, rawFiles.length - MAX_DROP_BATCH);
+    const inserted: ImportImageResult[] = [];
+    const renamed: string[] = [];
+    const failures: string[] = [];
+
+    for (const file of batch) {
+      try {
+        const localPath = (file as File & { path?: string }).path;
+        let res: ImportImageResult;
+        if (typeof localPath === "string" && localPath.trim().length > 0 && !fromClipboard) {
+          res = await client.importImageFromPath(localPath);
+        } else {
+          if (file.size > MAX_IMAGE_BYTES) {
+            failures.push("图片体积超过 10 MB 上限");
+            continue;
+          }
+          const hint =
+            (fromClipboard && (!file.name || /^image\.(png|jpe?g|webp|gif|svg)$/i.test(file.name))) ||
+            !file.name
+              ? formatPastedImageFilename(file.type || "image/png")
+              : file.name;
+          const buf = await file.arrayBuffer();
+          res = await client.importImageFromBytes(hint, Array.from(new Uint8Array(buf)));
+        }
+        inserted.push(res);
+        if (res.renamed_on_conflict) {
+          renamed.push(res.filename);
+        }
+      } catch (err) {
+        failures.push(formatErrorMessage(err));
+      }
+    }
+
+    insertImportedImages(inserted);
+    showBatchImportSummary(inserted.length, renamed, failures, skippedCount);
+  };
+
+  const handlePickImageCommand = async () => {
+    if (!unlocked || !currentStorageDir || !editor) {
+      toast.show("请先配置存储路径并打开文档", "warn");
+      return;
+    }
+    try {
+      const pickedPath = await client.pickImageFile();
+      if (!pickedPath) {
+        editor.focus();
+        return;
+      }
+      const res = await client.importImageFromPath(pickedPath);
+      insertImportedImages([res]);
+      if (res.renamed_on_conflict) {
+        toast.show(`存在同名图片，已自动重命名为 ${res.filename}`, "info");
+      }
+    } catch (err) {
+      toast.show(formatErrorMessage(err), "error");
+    }
+  };
+
   const themePopover = createThemePopover(appShell, {
     initialTheme: activeTheme,
     triggers: [topThemeBtnEl, themeBtnEl],
@@ -332,6 +509,12 @@ export async function bootstrapWorkspace(
     onSelect: (cmd) => {
       if (!editor || !slashMatchRange) return;
       const { from, to } = slashMatchRange;
+      if (cmd.id === "image") {
+        closeSlashPopover({ resetState: true });
+        editor.replaceRange(from, to, "");
+        void handlePickImageCommand();
+        return;
+      }
       const anchor = from + cmd.selection.anchorOffset;
       const head =
         cmd.selection.headOffset !== undefined ? from + cmd.selection.headOffset : anchor;
@@ -371,6 +554,7 @@ export async function bootstrapWorkspace(
 
   const applyStorageConfig = (config: StorageConfig) => {
     currentStorageDir = config.storage_dir;
+    assetCacheEpoch += 1;
     statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
     resizer?.setRatio(config.split_ratio);
   };
@@ -379,10 +563,15 @@ export async function bootstrapWorkspace(
     const target = await client.allocateBlankFilename();
     unlocked = true;
     currentStorageDir = config.storage_dir;
+    assetCacheEpoch += 1;
     statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
     docNameEl.textContent = target.filename;
 
-    preview = createMarkdownPreview(previewPaneEl);
+    preview = createMarkdownPreview(previewPaneEl, {
+      getStorageDir: () => currentStorageDir,
+      getCacheEpoch: () => assetCacheEpoch,
+      resolveAssetSrc: options.resolveAssetSrc,
+    });
     saveQueue = createSaveQueue({
       client,
       initialFullPath: target.full_path,
@@ -394,6 +583,35 @@ export async function bootstrapWorkspace(
         preview?.scheduleRender(content);
         updateWordCount(content);
         saveQueue?.onEdit(content);
+      },
+      onDropFiles: (files) => {
+        const fileArray = Array.from(files);
+        if (fileArray.length === 0) return false;
+        void importImageFileList(fileArray, false);
+        return true;
+      },
+      onPasteImage: (clipboardData) => {
+        const imageFiles: File[] = [];
+        if (clipboardData.items) {
+          for (const item of Array.from(clipboardData.items)) {
+            if (item.kind === "file" && item.type.startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) imageFiles.push(file);
+            }
+          }
+        }
+        if (imageFiles.length === 0 && clipboardData.files) {
+          for (const file of Array.from(clipboardData.files)) {
+            if (file.type.startsWith("image/")) {
+              imageFiles.push(file);
+            }
+          }
+        }
+        if (imageFiles.length === 0) {
+          return false;
+        }
+        void importImageFileList(imageFiles, true);
+        return true;
       },
       onSlashKey: (key) => {
         if (!slashPopover.isOpen()) {
@@ -616,6 +834,7 @@ export async function bootstrapWorkspace(
       }
       if (pathModalMode === "recovery") {
         applyStorageConfig(savedConfig);
+        if (editor) preview?.renderNow(editor.getValue());
         if (saveQueue) {
           const ok = await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
           if (!ok) {
@@ -866,6 +1085,36 @@ export async function bootstrapWorkspace(
     });
   }
 
+  const onDragDrop = (event: DragDropEventLike) => {
+    if (event.payload.type !== "drop" || !event.payload.paths?.length) {
+      return;
+    }
+    void importImagePaths(event.payload.paths);
+  };
+
+  if (options.registerDragDropHandler) {
+    const maybeUnlisten = options.registerDragDropHandler(onDragDrop);
+    void Promise.resolve(maybeUnlisten).then((unlisten) => {
+      if (typeof unlisten === "function") {
+        if (destroyed) {
+          unlisten();
+        } else {
+          unlistenDragDrop = unlisten;
+        }
+      }
+    });
+  } else if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    void import("@tauri-apps/api/webviewWindow")
+      .then(({ getCurrentWebviewWindow }) => getCurrentWebviewWindow().onDragDropEvent(onDragDrop))
+      .then((unlisten) => {
+        if (destroyed) {
+          unlisten();
+        } else {
+          unlistenDragDrop = unlisten;
+        }
+      });
+  }
+
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
     if (allowCloseWithoutFlush || !saveQueue || !saveQueue.needsFlush()) {
       return;
@@ -911,6 +1160,11 @@ export async function bootstrapWorkspace(
     syncScroll,
     handleCloseRequested,
     destroy: () => {
+      destroyed = true;
+      if (unlistenDragDrop) {
+        unlistenDragDrop();
+        unlistenDragDrop = null;
+      }
       if (typeof window !== "undefined") {
         window.removeEventListener("beforeunload", handleBeforeUnload);
         window.removeEventListener("keydown", handleGlobalKeyDown);
@@ -928,6 +1182,7 @@ export async function bootstrapWorkspace(
       saveQueue?.destroy();
       historyModal.destroy();
       modal.destroy();
+      toast.destroy();
     },
   };
 }
