@@ -1,0 +1,75 @@
+# Agreed stories for epic-03 (Win10/11 跨平台与便携图片/导出扩展（V2）).
+# Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Win10/11 绿色单文件适配与默认路径初始化"
+description = "Authors on restricted Windows 10/11 launch the single --no-bundle .exe without admin rights or Registry writes, get %USERPROFILE%\\Documents\\MarkdownCat recommended on setup, and see an offline notice if WebView2 is missing."
+verify = "Build with --no-bundle, verify binary <= 20 MB, launch on restricted Windows 10/11 without Registry writes, confirm default path recommendation, and test missing-WebView2 offline notice."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-13", "E03-REQ-14"]
+okrs = ["OKR-1", "OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+context = [
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/prd-epic-03/prd-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/contract.md",
+  "_bmad-output/initiative-markdown-cat/arch-spine-markdown-cat/arch-spine-markdown-cat.md"
+]
+after = ["epic-01"]
+hitl = false
+risk = "medium"
+references = [
+  "parent — _bmad-output/initiative-markdown-cat/tickets/epic-03/epic-03.md, section Requirements",
+  "prd — _bmad-output/initiative-markdown-cat/tickets/epic-03/prd-epic-03/prd-epic-03.md, section Journeys and flows",
+  "architecture — _bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md, section Invariants and decisions"
+]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "便携图片插入与 ./assets/ 本地预览"
+description = "Authors insert PNG/JPG/JPEG/WebP/GIF/SVG images up to 10 MB via drag-drop, clipboard paste, or '/' command, with auto-numbered duplicate renaming, sibling assets/ copy, and scoped offline preview."
+verify = "Drop, paste, and '/' insert valid images; confirm ./assets/ copy and live preview; verify duplicate auto-rename notice and rejection of >10 MB or unsupported files."
+covers = ["E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07", "E03-REQ-08"]
+okrs = []
+invariants = ["INV-3", "INV-6"]
+context = [
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/prd-epic-03/prd-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/contract.md"
+]
+after = [1]
+hitl = false
+risk = "medium"
+references = [
+  "parent — _bmad-output/initiative-markdown-cat/tickets/epic-03/epic-03.md, section Requirements",
+  "contract — _bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/contract.md, section 3. Host IPC Commands",
+  "architecture — _bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md, section Invariants and decisions"
+]
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "顶栏自包含 HTML 与浅色纸面 PDF 导出"
+description = "Authors export the active document from the top-bar Export menu to self-contained Base64-inlined HTML or light-paper styled PDF under any theme, with non-blocking warnings for missing assets."
+verify = "Export HTML and confirm all ./assets/ images are Base64-inlined with zero external links; switch to dark theme and export PDF confirming light-paper print output; verify warning on missing asset."
+covers = ["E03-REQ-09", "E03-REQ-10", "E03-REQ-11", "E03-REQ-12"]
+okrs = []
+invariants = ["INV-3"]
+context = [
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/prd-epic-03/prd-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md",
+  "_bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/contract.md"
+]
+after = [2]
+hitl = false
+risk = "medium"
+references = [
+  "parent — _bmad-output/initiative-markdown-cat/tickets/epic-03/epic-03.md, section Requirements",
+  "contract — _bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/contract.md, section 3. Host IPC Commands",
+  "architecture — _bmad-output/initiative-markdown-cat/tickets/epic-03/arch-epic-03/arch-epic-03.md, section Invariants and decisions"
+]
+refine = true

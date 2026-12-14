@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod config;
 pub mod error;
+pub mod windows_guard;
 
 use std::time::Instant;
 

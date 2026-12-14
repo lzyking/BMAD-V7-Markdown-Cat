@@ -168,6 +168,54 @@ describe("bootstrapWorkspace (Story 1.1 + 1.2)", () => {
 
     runtime.destroy();
   });
+
+  it("pre-fills Windows default_dir without verbatim prefix when config is missing (E03-REQ-02)", async () => {
+    const root = makeRoot();
+    const winDefaultDir = "C:\\Users\\Alice\\Documents\\MarkdownCat";
+    const savedConfig: StorageConfig = {
+      version: 1,
+      storage_dir: winDefaultDir,
+      split_ratio: 0.5,
+    };
+    const validateMock = vi
+      .fn<(path: string) => Promise<StorageConfig>>()
+      .mockResolvedValueOnce(savedConfig);
+
+    const client = makeClient({
+      initWorkspace: vi.fn<() => Promise<WorkspaceInitPayload>>().mockResolvedValue({
+        config: null,
+        default_dir: winDefaultDir,
+        is_dir_valid: false,
+        validation_error: null,
+      }),
+      validateAndSaveStorageDir: validateMock,
+      allocateBlankFilename: vi.fn().mockResolvedValue({
+        filename: "20261214-100000.md",
+        full_path: `${winDefaultDir}\\20261214-100000.md`,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+
+    const modal = root.querySelector<HTMLElement>("#pathScrim")!;
+    const pathValue = root.querySelector<HTMLElement>("#pmPathValue")!;
+    const confirmBtn = root.querySelector<HTMLButtonElement>("#confirmPathBtn")!;
+
+    expect(modal.classList.contains("open")).toBe(true);
+    expect(pathValue.textContent).toBe(winDefaultDir);
+    expect(pathValue.textContent?.startsWith("\\\\?\\")).toBe(false);
+
+    confirmBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(validateMock).toHaveBeenCalledWith(winDefaultDir);
+    expect(modal.classList.contains("open")).toBe(false);
+    expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
+      `存储路径: ${winDefaultDir}`
+    );
+
+    runtime.destroy();
+  });
 });
 
 describe("split-resizer (E01-REQ-06 / 07)", () => {

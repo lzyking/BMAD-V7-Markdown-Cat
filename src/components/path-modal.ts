@@ -26,6 +26,15 @@ export interface PathModalController {
   destroy(): void;
 }
 
+function getDefaultConfigPathHint(): string {
+  const isWindows =
+    typeof navigator !== "undefined" &&
+    /Win/i.test(navigator.platform || navigator.userAgent || "");
+  return isWindows
+    ? "%USERPROFILE%\\.markdown-cat\\config.json"
+    : "~/.markdown-cat/config.json";
+}
+
 export function createPathModal(
   container: HTMLElement,
   options: PathModalOptions
@@ -37,11 +46,13 @@ export function createPathModal(
   scrim.setAttribute("aria-modal", "true");
   scrim.setAttribute("aria-labelledby", "pathModalTitle");
 
+  const configPathHint = getDefaultConfigPathHint();
+
   scrim.innerHTML = `
     <div class="path-modal">
       <div class="pm-title" id="pathModalTitle">请选择文档存储文件夹</div>
       <p class="pm-desc">
-        Markdown Cat 需要一个可写的本地文件夹来保存自动命名的 <code>.md</code> 文档，配置仅保存在用户目录 <code>~/.markdown-cat/config.json</code>。
+        Markdown Cat 需要一个可写的本地文件夹来保存自动命名的 <code>.md</code> 文档，配置仅保存在用户目录 <code>${configPathHint}</code>。
       </p>
       <div class="pm-path-row">
         <div class="pm-path" id="pmPathValue"></div>

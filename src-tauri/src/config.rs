@@ -102,6 +102,31 @@ pub fn default_storage_dir(home_dir: &Path) -> PathBuf {
     home_dir.join("Documents").join("MarkdownCat")
 }
 
+/// Strips Windows `\\?\` verbatim and `\\?\UNC\` prefixes from canonicalized paths
+/// so stored `storage_dir` values remain human-readable (e.g. `C:\Users\Alice\...`).
+pub fn normalize_windows_verbatim_str(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{}", rest);
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/')
+        {
+            return rest.to_string();
+        }
+    }
+    raw.to_string()
+}
+
+/// Canonicalizes `path` and normalizes any Windows verbatim `\\?\` drive/UNC prefix.
+pub fn canonicalize_display_path(path: &Path) -> std::io::Result<String> {
+    let canonical = fs::canonicalize(path)?;
+    Ok(normalize_windows_verbatim_str(&canonical.to_string_lossy()))
+}
+
 pub fn expand_tilde(raw: &str, home_dir: &Path) -> PathBuf {
     let trimmed = raw.trim();
     if trimmed == "~" {
@@ -231,7 +256,7 @@ pub fn init_workspace_at(
     config_path: &Path,
     home_dir: &Path,
 ) -> Result<WorkspaceInitPayload, AppError> {
-    let default_dir = default_storage_dir(home_dir).to_string_lossy().into_owned();
+    let default_dir = normalize_windows_verbatim_str(&default_storage_dir(home_dir).to_string_lossy());
 
     match read_config_file(config_path) {
         Ok(None) => Ok(WorkspaceInitPayload {
@@ -300,13 +325,12 @@ pub fn validate_and_save_storage_dir_at(
 
     probe_dir_writable(&target)?;
 
-    let canonical = fs::canonicalize(&target).map_err(|err| {
+    let canonical_str = canonicalize_display_path(&target).map_err(|err| {
         AppError::new(
             ErrorCode::DIR_NOT_FOUND,
             format!("无法解析存储文件夹路径 ({}): {}", target.display(), err),
         )
     })?;
-    let canonical_str = canonical.to_string_lossy().into_owned();
 
     let _guard = CONFIG_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -765,6 +789,7 @@ pub fn read_document_in(storage_dir: &Path, raw_path: &str) -> Result<DocumentCo
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
 
@@ -849,6 +874,7 @@ mod tests {
         assert_eq!(loaded.storage_dir, "~/Notes");
     }
 
+    #[cfg(unix)]
     #[test]
     fn read_only_folder_fails_probe_and_does_not_overwrite_config() {
         let tmp = TempDir::new().unwrap();
@@ -1121,6 +1147,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&target).unwrap(), "");
     }
 
+    #[cfg(unix)]
     #[test]
     fn save_document_read_only_dir_fails_without_zero_byte_orphan() {
         let tmp = TempDir::new().unwrap();
@@ -1302,5 +1329,47 @@ mod tests {
         let err = update_theme_at(&cfg_path, "paper").unwrap_err();
         assert_eq!(err.code, ErrorCode::CONFIG_READ_FAILED);
         assert_eq!(fs::read_to_string(&cfg_path).unwrap(), "{ invalid json");
+    }
+
+    #[test]
+    fn normalize_windows_verbatim_strips_drive_and_unc_prefixes_only() {
+        assert_eq!(
+            normalize_windows_verbatim_str(r"\\?\C:\Users\Alice\Documents\MarkdownCat"),
+            r"C:\Users\Alice\Documents\MarkdownCat"
+        );
+        assert_eq!(
+            normalize_windows_verbatim_str(r"\\?\D:\Notes"),
+            r"D:\Notes"
+        );
+        assert_eq!(
+            normalize_windows_verbatim_str(r"\\?\UNC\fileserver\share\MarkdownCat"),
+            r"\\fileserver\share\MarkdownCat"
+        );
+        assert_eq!(
+            normalize_windows_verbatim_str(r"\\?\Volume{1234-5678}\MarkdownCat"),
+            r"\\?\Volume{1234-5678}\MarkdownCat"
+        );
+        assert_eq!(
+            normalize_windows_verbatim_str("/Users/alice/Documents/MarkdownCat"),
+            "/Users/alice/Documents/MarkdownCat"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_userprofile_default_dir_has_no_verbatim_prefix() {
+        let home = Path::new(r"C:\Users\Alice");
+        let default_dir = default_storage_dir(home);
+        assert_eq!(
+            normalize_windows_verbatim_str(&default_dir.to_string_lossy()),
+            r"C:\Users\Alice\Documents\MarkdownCat"
+        );
+    }
+
+    #[test]
+    fn canonicalize_display_path_omits_windows_verbatim_prefix() {
+        let tmp = TempDir::new().unwrap();
+        let display = canonicalize_display_path(tmp.path()).unwrap();
+        assert!(!display.starts_with(r"\\?\"));
     }
 }

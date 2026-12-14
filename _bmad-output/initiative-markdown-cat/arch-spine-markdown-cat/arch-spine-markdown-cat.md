@@ -159,7 +159,7 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | **StorageConfig & Host IPC Commands** | Defined | `E01` | `tickets/epic-01/arch-epic-01/contract.md` |
 | **SlashCommand & ThemePreset Tokens** | Planned | `E02` | `tickets/epic-02/arch-epic-02/contract.md` |
-| **Portable Assets & Export Bridge** | Planned | `E03` | `tickets/epic-03/arch-epic-03/contract.md` |
+| **Portable Assets & Export Bridge** | Defined | `E03` | `tickets/epic-03/arch-epic-03/contract.md` |
 
 ## Capability map
 

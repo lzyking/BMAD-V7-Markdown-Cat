@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:portable": "node scripts/verify-portable-build.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
