@@ -47,3 +47,19 @@ jobs:
 
       - name: Build portable executable and verify <= 20 MB
         run: npm run build:portable
+
+      - name: Upload portable Windows executable
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: markdown-cat-windows-portable
+          path: src-tauri/target/release/markdown-cat.exe
+          if-no-files-found: error
+
+      - name: Upload portable macOS executable
+        if: matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: markdown-cat-macos-portable
+          path: src-tauri/target/release/markdown-cat
+          if-no-files-found: error
