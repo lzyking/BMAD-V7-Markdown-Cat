@@ -1059,8 +1059,13 @@ export async function bootstrapWorkspace(
     exportInProgress = true;
     const prevPreviewScrollTop = previewPaneEl.scrollTop;
     const prevEditorScrollTop = editor.view.scrollDOM.scrollTop;
+    for (const stale of Array.from(document.body.querySelectorAll(".print-document"))) {
+      stale.remove();
+    }
     let printContainer: HTMLElement | null = null;
     let afterPrintHandler: (() => void) | null = null;
+    let focusCleanupHandler: (() => void) | null = null;
+    const isTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
     try {
       const markdown = editor.getValue();
@@ -1088,6 +1093,14 @@ export async function bootstrapWorkspace(
       await waitForPrintImages(printContainer, PRINT_IMAGE_DECODE_TIMEOUT_MS);
 
       const cleanupPrintDom = () => {
+        if (afterPrintHandler && typeof window !== "undefined") {
+          window.removeEventListener("afterprint", afterPrintHandler);
+          afterPrintHandler = null;
+        }
+        if (focusCleanupHandler && typeof window !== "undefined") {
+          window.removeEventListener("focus", focusCleanupHandler);
+          focusCleanupHandler = null;
+        }
         if (printContainer) {
           printContainer.remove();
           printContainer = null;
@@ -1103,17 +1116,31 @@ export async function bootstrapWorkspace(
       };
       if (typeof window !== "undefined") {
         window.addEventListener("afterprint", afterPrintHandler, { once: true });
+        if (isTauriRuntime) {
+          focusCleanupHandler = () => {
+            setTimeout(cleanupPrintDom, 300);
+          };
+          window.addEventListener("focus", focusCleanupHandler, { once: true });
+        }
         window.print();
       }
-      cleanupPrintDom();
+      if (!isTauriRuntime) {
+        cleanupPrintDom();
+      }
     } catch (err) {
       toast.show(`导出 PDF 失败：${formatErrorMessage(err)}`, "error");
-    } finally {
-      if (afterPrintHandler && typeof window !== "undefined") {
-        window.removeEventListener("afterprint", afterPrintHandler);
-      }
       if (printContainer) {
         printContainer.remove();
+        printContainer = null;
+      }
+    } finally {
+      if (!isTauriRuntime) {
+        if (afterPrintHandler && typeof window !== "undefined") {
+          window.removeEventListener("afterprint", afterPrintHandler);
+        }
+        if (printContainer) {
+          printContainer.remove();
+        }
       }
       previewPaneEl.scrollTop = prevPreviewScrollTop;
       if (editor) {
