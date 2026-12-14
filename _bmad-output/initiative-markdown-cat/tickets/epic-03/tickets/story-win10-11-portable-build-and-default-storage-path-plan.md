@@ -3,7 +3,7 @@ title: 'Story 3.1: Win10/11 绿色单文件适配与默认路径初始化'
 type: feature
 ticket: '1'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: 'd44673ee20e177d5dd6eeb5948618fc59c8c3a43'
 route: full
 route_source: auto

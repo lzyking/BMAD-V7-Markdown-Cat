@@ -3,7 +3,7 @@ title: 'Story 3.3: 顶栏自包含 HTML 与浅色纸面 PDF 导出'
 type: feature
 ticket: '3'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '4d3267c758756dbe9b7191c5d0804ce309649060'
 route: full
 route_source: auto

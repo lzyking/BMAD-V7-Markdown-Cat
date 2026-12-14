@@ -3,7 +3,7 @@ title: 'Story 3.2: 便携图片插入与 ./assets/ 本地预览'
 type: feature
 ticket: '2'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: 'c3a65c65d9158450daccb735fd2e0d448e043974'
 route: full
 route_source: auto
