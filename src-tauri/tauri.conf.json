@@ -32,6 +32,11 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
+    "publisher": "Markdown Cat",
+    "copyright": "Copyright © 2026 Markdown Cat",
+    "category": "Productivity",
+    "shortDescription": "Portable offline dual-pane Markdown editor",
+    "longDescription": "Markdown Cat is a lightweight, portable, offline dual-pane Markdown editor with live preview and HTML/PDF export.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

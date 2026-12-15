@@ -3,6 +3,7 @@ name = "markdown-cat"
 version = "0.1.0"
 description = "Portable offline dual-pane Markdown editor"
 authors = ["Markdown Cat"]
+license = "MIT"
 edition = "2021"
 
 [lib]
@@ -28,6 +29,8 @@ tempfile = "3"
 objc2 = "0.6"
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_System_Registry",

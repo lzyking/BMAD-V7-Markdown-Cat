@@ -196,6 +196,96 @@ pub async fn export_webview_to_pdf(
         return Err(AppError::new(ErrorCode::EXPORT_FAILED, "生成分页 PDF 文件失败"));
     }
 
+    verify_exported_pdf_file(target_path)
+}
+
+#[cfg(target_os = "windows")]
+pub async fn export_webview_to_pdf(
+    webview: &tauri::WebviewWindow,
+    target_path: &Path,
+) -> Result<(), AppError> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Environment6, ICoreWebView2_7,
+    };
+    use webview2_com::PrintToPdfCompletedHandler;
+    use windows::core::{Interface, HSTRING};
+
+    if target_path.exists() {
+        let _ = std::fs::remove_file(target_path);
+    }
+
+    let path_string = target_path
+        .to_str()
+        .ok_or_else(|| {
+            AppError::new(ErrorCode::EXPORT_FAILED, "PDF 导出路径包含无效的 UTF-8 字符")
+        })?
+        .to_string();
+
+    let (tx, rx) = mpsc::channel::<bool>();
+
+    webview
+        .with_webview(move |platform_webview| unsafe {
+            let controller = platform_webview.controller();
+            let Ok(core_webview) = controller.CoreWebView2() else {
+                let _ = tx.send(false);
+                return;
+            };
+            let Ok(webview_7) = core_webview.cast::<ICoreWebView2_7>() else {
+                let _ = tx.send(false);
+                return;
+            };
+
+            let settings = platform_webview
+                .environment()
+                .cast::<ICoreWebView2Environment6>()
+                .ok()
+                .and_then(|env6| env6.CreatePrintSettings().ok());
+
+            if let Some(ref s) = settings {
+                let _ = s.SetShouldPrintBackgrounds(true);
+                let _ = s.SetShouldPrintHeaderAndFooter(false);
+                let _ = s.SetMarginTop(0.0);
+                let _ = s.SetMarginBottom(0.0);
+                let _ = s.SetMarginLeft(0.0);
+                let _ = s.SetMarginRight(0.0);
+            }
+
+            let tx_cb = tx.clone();
+            let handler = PrintToPdfCompletedHandler::create(Box::new(move |error_code, is_successful| {
+                let _ = tx_cb.send(error_code.is_ok() && is_successful);
+                Ok(())
+            }));
+
+            let output_path = HSTRING::from(path_string.as_str());
+            if webview_7
+                .PrintToPdf(&output_path, settings.as_ref(), &handler)
+                .is_err()
+            {
+                let _ = tx.send(false);
+            }
+        })
+        .map_err(|err| {
+            AppError::new(
+                ErrorCode::EXPORT_FAILED,
+                format!("无法访问 WebView 导出 PDF: {}", err),
+            )
+        })?;
+
+    let ok = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(Duration::from_secs(30)).unwrap_or(false)
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::EXPORT_FAILED, "导出 PDF 任务异常"))?;
+
+    if !ok {
+        return Err(AppError::new(ErrorCode::EXPORT_FAILED, "生成分页 PDF 文件失败"));
+    }
+
+    verify_exported_pdf_file(target_path)
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn verify_exported_pdf_file(target_path: &Path) -> Result<(), AppError> {
     let meta = std::fs::metadata(target_path).map_err(|err| {
         AppError::new(
             ErrorCode::EXPORT_FAILED,
@@ -208,11 +298,10 @@ pub async fn export_webview_to_pdf(
             "生成的 PDF 文件为空",
         ));
     }
-
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub async fn export_webview_to_pdf(
     _webview: &tauri::WebviewWindow,
     _target_path: &Path,

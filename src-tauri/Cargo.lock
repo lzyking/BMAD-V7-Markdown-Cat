@@ -1678,6 +1678,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "uuid",
+ "webview2-com",
+ "windows",
  "windows-sys 0.59.0",
 ]
 
