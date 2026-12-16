@@ -318,10 +318,15 @@ describe("split-resizer (E01-REQ-06 / 07)", () => {
 });
 
 describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
-  it("escapes raw HTML, blocks unsafe normalized URIs, and prevents link navigation", () => {
+  it("escapes raw HTML, blocks unsafe normalized URIs, prevents link navigation, and opens safe external URLs", () => {
+    const openedUrls: string[] = [];
     const container = document.createElement("div");
     document.body.appendChild(container);
-    const preview = createMarkdownPreview(container);
+    const preview = createMarkdownPreview(container, {
+      onOpenExternalUrl: (url) => {
+        openedUrls.push(url);
+      },
+    });
 
     expect(isSafeUri("https://example.com")).toBe(true);
     expect(isSafeUri("./assets/pic.png")).toBe(true);
@@ -340,7 +345,10 @@ describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
         `[bad2](vbscript:msgbox(1))`,
         `[bad3](data:text/html,<script>alert(1)</script>)`,
         `[bad4](file:///etc/passwd)`,
+        `[local](./notes.md)`,
+        `[anchor](#section)`,
         `[good](https://example.com)`,
+        `[mail](mailto:test@example.com)`,
       ].join("\n\n")
     );
 
@@ -352,13 +360,16 @@ describe("markdown-preview (E01-REQ-06 / 08, OKR-4)", () => {
     expect(html).toContain("&lt;img");
 
     const links = preview.getElement().querySelectorAll("a");
-    expect(links).toHaveLength(1);
-    expect(links[0].getAttribute("href")).toBe("https://example.com");
+    expect(links).toHaveLength(4);
+    expect(links[2].getAttribute("href")).toBe("https://example.com");
 
-    const link = links[0];
-    const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
-    link.dispatchEvent(clickEvent);
-    expect(clickEvent.defaultPrevented).toBe(true);
+    for (const link of Array.from(links)) {
+      const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(clickEvent);
+      expect(clickEvent.defaultPrevented).toBe(true);
+    }
+
+    expect(openedUrls).toEqual(["https://example.com", "mailto:test@example.com"]);
 
     preview.destroy();
   });

@@ -5,6 +5,18 @@ const ALLOWED_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
 const ALLOWED_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i;
 const SAFE_REL_ASSET_RE = /^\.\/assets\/([A-Za-z0-9._-]+)$/;
 
+export function isExternalHref(rawHref: string): boolean {
+  const compact = rawHref.replace(/[\u0000-\u0020\u007f]+/g, "").trim();
+  if (!compact || compact.startsWith("//")) return false;
+  const lower = compact.toLowerCase();
+  const firstDelimiter = lower.search(/[:/?#]/);
+  if (firstDelimiter === -1 || lower[firstDelimiter] !== ":") {
+    return false;
+  }
+  const scheme = lower.slice(0, firstDelimiter + 1);
+  return ALLOWED_SCHEMES.has(scheme);
+}
+
 export function isSafeUri(rawUrl: string): boolean {
   const compact = rawUrl.replace(/[\u0000-\u0020\u007f]+/g, "").trim();
   if (!compact || compact.startsWith("//")) return false;
@@ -298,6 +310,7 @@ export interface MarkdownPreviewOptions {
   getStorageDir?: () => string;
   getCacheEpoch?: () => number;
   resolveAssetSrc?: (fullPath: string) => string;
+  onOpenExternalUrl?: (url: string) => void | Promise<void>;
 }
 
 export interface MarkdownPreviewController {
@@ -327,6 +340,28 @@ export function createMarkdownPreview(
     if (!anchor) return;
     // INV-5: Never navigate the WebView away from the workspace
     event.preventDefault();
+
+    const rawHref = anchor.getAttribute("href")?.trim() ?? "";
+    if (!rawHref) return;
+
+    if (rawHref.startsWith("#") && rawHref.length > 1) {
+      let id = rawHref.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // Keep raw fragment if percent-decoding fails
+      }
+      const escapedId = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(id) : id;
+      const targetEl = article.querySelector(`[id="${escapedId}"]`);
+      if (targetEl && typeof targetEl.scrollIntoView === "function") {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
+    if (isExternalHref(rawHref)) {
+      void previewOptions.onOpenExternalUrl?.(rawHref);
+    }
   };
 
   container.addEventListener("click", handleLinkClick);

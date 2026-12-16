@@ -676,6 +676,12 @@ export async function bootstrapWorkspace(
       getStorageDir: () => currentStorageDir,
       getCacheEpoch: () => assetCacheEpoch,
       resolveAssetSrc: options.resolveAssetSrc,
+      onOpenExternalUrl: (url) => {
+        if (!client.openExternalUrl) return;
+        void client.openExternalUrl(url).catch((err) => {
+          toast.show(`无法打开链接：${formatErrorMessage(err)}`, "error");
+        });
+      },
     });
     saveQueue = createSaveQueue({
       client,

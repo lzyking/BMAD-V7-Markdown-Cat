@@ -91,6 +91,7 @@ export interface HostIpcClient {
   ): Promise<ExportHtmlResult>;
   exportPdf(defaultFilename: string): Promise<string | null>;
   checkAssetsForExport(assetRelPaths: string[]): Promise<string[]>;
+  openExternalUrl?(url: string): Promise<void>;
 }
 
 export function isAppError(err: unknown): err is AppError {
@@ -172,5 +173,8 @@ export const ipcClient: HostIpcClient = {
   },
   checkAssetsForExport(assetRelPaths: string[]) {
     return invoke<string[]>("check_assets_for_export", { assetRelPaths });
+  },
+  openExternalUrl(url: string) {
+    return invoke<void>("open_external_url", { url });
   },
 };

@@ -387,3 +387,107 @@ pub async fn export_pdf(
 
     Ok(Some(display_path))
 }
+
+const MAX_EXTERNAL_URL_LEN: usize = 8192;
+
+pub fn validate_external_url(raw: &str) -> Result<String, AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_EXTERNAL_URL_LEN {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "无效的外部链接",
+        ));
+    }
+    if trimmed.chars().any(|ch| ch.is_control()) {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "外部链接包含非法控制字符",
+        ));
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix("https://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("mailto:") {
+        r
+    } else if let Some(r) = lower.strip_prefix("tel:") {
+        r
+    } else {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "仅支持 http、https、mailto 或 tel 链接",
+        ));
+    };
+
+    if rest.is_empty() {
+        return Err(AppError::new(
+            ErrorCode::INVALID_PATH,
+            "外部链接地址不完整",
+        ));
+    }
+
+    Ok(trimmed.to_string())
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), AppError> {
+    let validated = validate_external_url(&url)?;
+
+    #[cfg(target_os = "macos")]
+    let spawn_res = std::process::Command::new("open").arg(&validated).spawn();
+
+    #[cfg(target_os = "windows")]
+    let spawn_res = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &validated])
+        .spawn();
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let spawn_res = std::process::Command::new("xdg-open")
+        .arg(&validated)
+        .spawn();
+
+    spawn_res.map(|_| ()).map_err(|err| {
+        AppError::new(
+            ErrorCode::DIALOG_FAILED,
+            format!("无法打开外部链接: {}", err),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_external_url;
+
+    #[test]
+    fn validate_external_url_allows_safe_schemes() {
+        assert_eq!(
+            validate_external_url("  https://www.baidu.com/link?a=1&b=2  ").unwrap(),
+            "https://www.baidu.com/link?a=1&b=2"
+        );
+        assert_eq!(
+            validate_external_url("HTTP://example.com").unwrap(),
+            "HTTP://example.com"
+        );
+        assert_eq!(
+            validate_external_url("mailto:user@example.com").unwrap(),
+            "mailto:user@example.com"
+        );
+        assert_eq!(
+            validate_external_url("tel:+8613800138000").unwrap(),
+            "tel:+8613800138000"
+        );
+    }
+
+    #[test]
+    fn validate_external_url_blocks_unsafe_or_malformed_urls() {
+        assert!(validate_external_url("").is_err());
+        assert!(validate_external_url("   ").is_err());
+        assert!(validate_external_url("https://").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
+        assert!(validate_external_url("file:///etc/passwd").is_err());
+        assert!(validate_external_url("./assets/1.png").is_err());
+        assert!(validate_external_url("https://example.com\nopen").is_err());
+    }
+}
