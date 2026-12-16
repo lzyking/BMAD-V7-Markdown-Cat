@@ -56,10 +56,10 @@ jobs:
           path: src-tauri/target/release/markdown-cat.exe
           if-no-files-found: error
 
-      - name: Upload portable macOS executable
+      - name: Upload portable macOS app bundle
         if: matrix.os == 'macos-latest'
         uses: actions/upload-artifact@v4
         with:
           name: markdown-cat-macos-portable
-          path: src-tauri/target/release/markdown-cat
+          path: src-tauri/target/release/bundle/macos/Markdown Cat.app
           if-no-files-found: error

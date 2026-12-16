@@ -34,8 +34,8 @@ function findPortableArtifact() {
           path.join(releaseDir, "Markdown Cat.exe"),
         ]
       : [
-          path.join(releaseDir, "markdown-cat"),
           path.join(releaseDir, "bundle", "macos", "Markdown Cat.app"),
+          path.join(releaseDir, "markdown-cat"),
         ];
 
   for (const candidate of candidates) {
@@ -50,9 +50,14 @@ function formatMb(bytes) {
   return (bytes / (1024 * 1024)).toFixed(2);
 }
 
+const tauriBuildArgs =
+  process.platform === "darwin"
+    ? ["run", "tauri", "--", "build", "--bundles", "app"]
+    : ["run", "tauri", "--", "build", "--no-bundle"];
+
 if (isDryRun) {
   console.log(
-    `[dry-run] Would run: npm run tauri -- build --no-bundle (limit: ${MAX_PORTABLE_BYTES} bytes / 20.00 MB)`
+    `[dry-run] Would run: npm ${tauriBuildArgs.join(" ")} (limit: ${MAX_PORTABLE_BYTES} bytes / 20.00 MB)`
   );
   const existing = findPortableArtifact();
   if (existing) {
@@ -73,7 +78,7 @@ if (isDryRun) {
 }
 
 const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-const buildResult = spawnSync(npmCmd, ["run", "tauri", "--", "build", "--no-bundle"], {
+const buildResult = spawnSync(npmCmd, tauriBuildArgs, {
   cwd: repoRoot,
   stdio: "inherit",
   shell: process.platform === "win32",
