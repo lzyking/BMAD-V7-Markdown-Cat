@@ -60,6 +60,11 @@
    - **Windows 10/11 (x64)**: `markdown-cat-v1.0.0-windows-portable.zip` (extract and run `markdown-cat.exe`)
    - **macOS**: `markdown-cat-v1.0.0-macos-portable.zip` (extract and run `markdown-cat`)
 2. On first launch, choose or confirm your local workspace folder (default: `~/Documents/MarkdownCat` on macOS or `%USERPROFILE%\Documents\MarkdownCat` on Windows).
+   - **macOS First-Launch Note (Gatekeeper)**: Since the portable binary is not notarized with an Apple Developer ID, macOS may show *"Apple cannot check it for malicious software"* on first run. Click **Done** (not *Move to Trash*), then go to **System Settings → Privacy & Security** and click **Open Anyway**, or run:
+     ```bash
+     xattr -d com.apple.quarantine ~/Downloads/markdown-cat
+     ```
+   - **macOS 首次运行提示**：由于便携版未经过 Apple Developer ID 公证，首次打开若提示「Apple 无法验证……」，请点击**「完成」**，随后打开 **系统设置 → 隐私与安全性** 点击**「仍要打开」**，或在终端执行上方 `xattr` 命令解除隔离属性即可。
 3. Start writing immediately — new files are auto-named (`YYYYMMDD-HHMMSS.md`) and auto-saved.
 
 ---
