@@ -60,11 +60,11 @@
    - **Windows 10/11 (x64)**: `markdown-cat-v1.0.0-windows-portable.zip` (extract and run `markdown-cat.exe`)
    - **macOS**: `markdown-cat-v1.0.0-macos-portable.zip` (extract and run `markdown-cat`)
 2. On first launch, choose or confirm your local workspace folder (default: `~/Documents/MarkdownCat` on macOS or `%USERPROFILE%\Documents\MarkdownCat` on Windows).
-   - **macOS First-Launch Note (Gatekeeper)**: Since the portable binary is not notarized with an Apple Developer ID, macOS may show *"Apple cannot check it for malicious software"* on first run. Click **Done** (not *Move to Trash*), then go to **System Settings → Privacy & Security** and click **Open Anyway**, or run:
+   - **macOS First-Launch Note (Gatekeeper)**: Since the portable `.app` is ad-hoc signed without an Apple Developer ID, Apple Silicon macOS may show *"Markdown Cat.app is damaged and can't be opened"* or *"Apple cannot check it for malicious software"* after downloading from a browser (`com.apple.quarantine`). Run the following command once in Terminal, then double-click to open:
      ```bash
-     xattr -d com.apple.quarantine ~/Downloads/markdown-cat
+     xattr -cr ~/Downloads/"Markdown Cat.app"
      ```
-   - **macOS 首次运行提示**：由于便携版未经过 Apple Developer ID 公证，首次打开若提示「Apple 无法验证……」，请点击**「完成」**，随后打开 **系统设置 → 隐私与安全性** 点击**「仍要打开」**，或在终端执行上方 `xattr` 命令解除隔离属性即可。
+   - **macOS 首次运行提示**：由于便携版 `.app` 未经过 Apple Developer ID 签名公证，从浏览器下载后在 Apple Silicon Mac 上首次双击可能会提示「已损坏，无法打开」或「无法验证……」（这是系统网络隔离标记 `com.apple.quarantine` 导致，并非文件真的损坏）。在终端执行上方 `xattr -cr ~/Downloads/"Markdown Cat.app"` 即可直接双击打开。
 3. Start writing immediately — new files are auto-named (`YYYYMMDD-HHMMSS.md`) and auto-saved.
 
 ---
