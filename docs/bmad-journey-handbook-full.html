@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BMAD Method V7 完整实战手册（含深度推演与敏捷回顾全细节）：Markdown Cat</title>
+  <style>
+    :root {
+      --paper: #f6f3ec;
+      --paper-elevated: #fffdf9;
+      --paper-muted: #ede8dd;
+      --ink: #161922;
+      --ink-soft: #434959;
+      --ink-muted: #6e7587;
+      --line: #ddd5c7;
+      --line-strong: #c4b9a6;
+
+      /* Summary vs Raw Dialogue Distinct Palettes */
+      --sum-accent: #1d4ed8;
+      --sum-bg: #f4f7ff;
+      --sum-border: #bfdbfe;
+      --emerald: #0f766e;
+      --emerald-soft: rgba(15, 118, 110, 0.1);
+      --purple: #6d28d9;
+      --purple-soft: rgba(109, 40, 217, 0.08);
+
+      --dlg-bg: #0f141f;
+      --dlg-card: #161d2c;
+      --dlg-border: #2a344a;
+      --dlg-user-bg: rgba(251, 191, 36, 0.08);
+      --dlg-user-accent: #fbbf24;
+      --dlg-bmad-bg: rgba(56, 189, 248, 0.07);
+      --dlg-bmad-accent: #38bdf8;
+      --dlg-lock-bg: rgba(52, 211, 153, 0.1);
+      --dlg-lock-accent: #34d399;
+
+      --accent: #d94e28;
+      --accent-soft: rgba(217, 78, 40, 0.1);
+      --amber: #b45309;
+      --amber-soft: rgba(180, 83, 9, 0.1);
+
+      --font-serif: "Newsreader", "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
+      --radius: 12px;
+      --shadow-sm: 0 2px 8px rgba(22, 25, 34, 0.05);
+      --shadow-md: 0 12px 32px rgba(22, 25, 34, 0.08);
+      --shadow-lg: 0 24px 60px rgba(17, 21, 32, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background-image:
+        radial-gradient(circle at 10% 6%, rgba(217, 78, 40, 0.045), transparent 28%),
+        radial-gradient(circle at 90% 15%, rgba(29, 78, 216, 0.045), transparent 30%);
+    }
+
+    .scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--sum-accent), var(--emerald));
+      z-index: 1200;
+      transition: width 0.08s linear;
+    }
+
+    /* Hero */
+    .hero {
+      background: #0d111a;
+      color: #f4f1ea;
+      padding: 64px 32px 56px;
+      border-bottom: 1px solid #263044;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+    }
+
+    .hero-inner { max-width: 1320px; margin: 0 auto; position: relative; z-index: 1; }
+
+    .hero-kicker {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+
+    .hero-grid { display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 44px; align-items: center; }
+
+    .hero h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(29px, 3.8vw, 46px);
+      line-height: 1.18;
+      margin: 0 0 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .hero h1 span { color: #ff7a59; }
+    .hero-lead { font-size: 15.5px; color: #cbd5e1; margin: 0 0 22px; max-width: 730px; }
+
+    .hero-legend-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+    .legend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .legend-pill.sum { background: rgba(29, 78, 216, 0.2); border: 1px solid rgba(96, 165, 250, 0.45); color: #bfdbfe; }
+    .legend-pill.dlg { background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.42); color: #fde68a; }
+
+    .hero-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; }
+    .hero-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: #161d2c;
+      border: 1px solid #2a344a;
+      color: #d6dcf0;
+    }
+    .hero-pill strong { color: #fff; }
+
+    .hero-showcase {
+      background: #161d2c;
+      border: 1px solid #2a344a;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--shadow-lg);
+    }
+    .hero-showcase-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .hero-showcase img { width: 100%; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); display: block; cursor: zoom-in; }
+    .hero-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+    .metric-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 9px 10px; }
+    .metric-box .val { font-family: var(--font-mono); font-size: 15.5px; font-weight: 700; color: #34d399; }
+    .metric-box .lbl { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+    /* Sticky Toolbar */
+    .handbook-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 900;
+      background: rgba(255, 253, 249, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 28px;
+      box-shadow: 0 4px 18px rgba(22, 25, 34, 0.05);
+    }
+    .toolbar-inner { max-width: 1320px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      padding: 6px 12px;
+      min-width: 280px;
+      flex: 1;
+      max-width: 460px;
+    }
+    .search-box input { border: none; background: transparent; outline: none; width: 100%; font-size: 13.5px; color: var(--ink); font-family: var(--font-sans); }
+    .search-count { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); white-space: nowrap; }
+    .toolbar-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .filter-btn {
+      border: 1px solid var(--line-strong);
+      background: var(--paper-elevated);
+      color: var(--ink-soft);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font-sans);
+    }
+    .filter-btn:hover { background: var(--paper-muted); color: var(--ink); }
+    .filter-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .filter-btn.sum-btn.active { background: var(--sum-accent); border-color: var(--sum-accent); }
+    .filter-btn.dlg-btn.active { background: #b45309; border-color: #b45309; }
+
+    /* Layout */
+    .layout {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 36px 28px 96px;
+      display: grid;
+      grid-template-columns: 278px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 76px;
+      background: var(--paper-elevated);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px 16px;
+      box-shadow: var(--shadow-sm);
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+    }
+    .sidebar-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin: 0 0 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+    .nav-link {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+      color: var(--ink-soft);
+      font-size: 13px;
+      transition: all 0.15s ease;
+    }
+    .nav-link:hover { background: var(--paper-muted); color: var(--ink); }
+    .nav-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .nav-num { font-family: var(--font-mono); font-size: 11px; opacity: 0.75; flex-shrink: 0; min-width: 28px; }
+    .sidebar-legend { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-muted); }
+    .legend-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Sections */
+    .content { display: flex; flex-direction: column; gap: 48px; }
+    .phase-section {
+      background: var(--paper-elevated);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 34px 38px;
+      box-shadow: var(--shadow-sm);
+      scroll-margin-top: 78px;
+    }
+    .phase-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .phase-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
+    .badge-bmad { background: var(--accent-soft); color: var(--accent); }
+    .badge-agile { background: rgba(29, 78, 216, 0.09); color: var(--sum-accent); }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); }
+    .badge-time { background: var(--paper-muted); color: var(--ink-soft); }
+    .badge-ok { background: var(--emerald-soft); color: var(--emerald); }
+
+    .phase-section h2 { font-family: var(--font-serif); font-size: 27px; line-height: 1.28; margin: 6px 0 12px; color: var(--ink); }
+    .phase-intro { font-size: 15.5px; color: var(--ink-soft); margin: 0 0 22px; }
+    h3 { font-size: 17.5px; margin: 24px 0 12px; color: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h3 .tag { font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 5px; background: var(--paper-muted); color: var(--ink-soft); font-weight: 500; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code { font-family: var(--font-mono); font-size: 0.87em; background: var(--paper-muted); padding: 2px 6px; border-radius: 5px; color: #8c2d19; }
+
+    /* LAYER 1: AI SUMMARY & SYNTHESIS (.summary-block) */
+    .summary-block {
+      background: var(--sum-bg);
+      border: 1px solid var(--sum-border);
+      border-left: 5px solid var(--sum-accent);
+      border-radius: 0 12px 12px 0;
+      padding: 20px 24px;
+      margin: 20px 0;
+    }
+    .block-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed rgba(29, 78, 216, 0.22);
+    }
+    .block-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .block-label.is-summary { background: var(--sum-accent); color: #ffffff; }
+    .block-sub { font-size: 12px; color: var(--sum-accent); font-weight: 600; }
+
+    /* LAYER 2: RAW HUMAN x BMAD INTERACTION (.dialogue-panel) */
+    .dialogue-panel {
+      background: var(--dlg-bg);
+      color: #e2e8f0;
+      border: 2px solid #b45309;
+      border-radius: 14px;
+      margin: 22px 0;
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(15, 20, 31, 0.16);
+    }
+    .dialogue-panel-head {
+      background: linear-gradient(90deg, #1e2433, #171d2b);
+      border-bottom: 1px solid var(--dlg-border);
+      padding: 13px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .block-label.is-dialogue { background: #f59e0b; color: #111827; }
+    .conv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; color: #94a3b8; }
+    .skill-pill {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .dialogue-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .turn-card { background: var(--dlg-card); border: 1px solid var(--dlg-border); border-radius: 10px; padding: 14px 16px; }
+    .turn-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-family: var(--font-mono); font-size: 11px; color: #94a3b8; }
+    .turn-num { color: #cbd5e1; font-weight: 700; }
+
+    .msg-row {
+      display: grid;
+      grid-template-columns: 118px 1fr;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+    .msg-row:last-child { margin-bottom: 0; }
+    .msg-row.user-msg { background: var(--dlg-user-bg); border-left: 3px solid var(--dlg-user-accent); }
+    .msg-row.bmad-msg { background: var(--dlg-bmad-bg); border-left: 3px solid var(--dlg-bmad-accent); }
+    .msg-row.lock-msg { background: var(--dlg-lock-bg); border-left: 3px solid var(--dlg-lock-accent); }
+
+    .speaker-tag { font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+    .speaker-tag.user { color: var(--dlg-user-accent); }
+    .speaker-tag.bmad { color: var(--dlg-bmad-accent); }
+    .speaker-tag.lock { color: var(--dlg-lock-accent); }
+
+    .msg-text { color: #e2e8f0; }
+    .msg-text strong { color: #ffffff; }
+    .msg-text code { background: rgba(255,255,255,0.1); color: #fde68a; border: 1px solid rgba(255,255,255,0.08); }
+    .msg-text ul, .msg-text ol { margin: 6px 0 4px; padding-left: 18px; }
+    .msg-text li { margin-bottom: 4px; }
+
+    /* Problem -> Solution Cards inside Elicitation / Retro */
+    .ps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 12px 0; }
+    .ps-card { background: var(--paper-elevated); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+    .ps-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .ps-lens { font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--purple-soft); color: var(--purple); }
+    .ps-tag { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); }
+    .ps-problem { font-size: 13px; color: #991b1b; background: rgba(220, 38, 38, 0.06); border-left: 3px solid #dc2626; padding: 6px 10px; border-radius: 0 6px 6px 0; margin-bottom: 8px; }
+    .ps-solution { font-size: 13px; color: #065f46; background: rgba(5, 150, 105, 0.06); border-left: 3px solid #059669; padding: 6px 10px; border-radius: 0 6px 6px 0; }
+
+    /* Collapsible details */
+    details.paper-details {
+      background: var(--paper-elevated);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 12px 0;
+    }
+    details.paper-details summary { cursor: pointer; font-weight: 700; font-size: 13.5px; color: var(--ink); }
+    details.paper-details[open] summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 14px 0 18px; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--paper-elevated); }
+    th { text-align: left; background: var(--paper-muted); color: var(--ink); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--line-strong); }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-soft); }
+    tr:last-child td { border-bottom: none; }
+
+    /* Grids & Cards */
+    .map-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 16px 0 8px; }
+    .map-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px 14px; }
+    .map-card-num { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+    .map-card h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
+    .map-card .agile-eq { font-size: 12px; color: var(--sum-accent); font-weight: 600; margin-bottom: 6px; }
+    .map-card p { font-size: 12.5px; color: var(--ink-soft); margin: 0; }
+
+    .story-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin: 16px 0; }
+    .story-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .story-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .story-id { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--sum-accent); }
+    .commit-hash { font-family: var(--font-mono); font-size: 11px; background: var(--paper-muted); padding: 2px 7px; border-radius: 4px; color: var(--ink-soft); }
+    .story-card h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
+    .story-card p { font-size: 13px; color: var(--ink-soft); margin: 0; }
+
+    /* Figures & Galleries */
+    .figure-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 18px 0; }
+    .figure-card img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+    .figure-caption { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: 12.5px; color: var(--ink-soft); }
+    .figure-caption .res { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+
+    .gallery-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+    .gallery-item { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
+    .gallery-item.selected { border: 2px solid var(--accent); background: rgba(217, 78, 40, 0.05); }
+    .gallery-item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; cursor: zoom-in; }
+    .gallery-item .label { margin-top: 6px; font-size: 12.5px; font-weight: 600; }
+
+    /* View Mode Filtering */
+    body.mode-summary .dialogue-panel { display: none; }
+    body.mode-dialogue .summary-block { display: none; }
+    .search-hidden { display: none !important; }
+
+    /* Lightbox */
+    .lightbox { position: fixed; inset: 0; background: rgba(11, 14, 22, 0.92); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 28px; cursor: zoom-out; }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 95vw; max-height: 90vh; border-radius: 10px; }
+    .lightbox-cap { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); color: #e2e8f0; font-size: 13px; background: rgba(0,0,0,0.7); padding: 6px 14px; border-radius: 999px; }
+
+    footer { text-align: center; padding: 36px 24px; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13px; }
+
+    @media (max-width: 1024px) {
+      .hero-grid, .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; max-height: none; }
+      .map-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .phase-section { padding: 22px 18px; }
+      .map-grid, .gallery-3, .hero-metrics { grid-template-columns: 1fr; }
+      .msg-row { grid-template-columns: 1fr; gap: 4px; }
+      .handbook-toolbar { padding: 10px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <!-- HERO -->
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-kicker">
+        <span>BMAD Method V7 (7.2.1) 完整教学与速查手册 · 增强版</span>
+        <span>•</span>
+        <span>含 12 轮 Advanced Elicitation (75 条防坑修订) + 3 次敏捷 Retrospective 全细节</span>
+      </div>
+      <div class="hero-grid">
+        <div>
+          <h1>用 BMAD V7 从零到一打造 <span>Markdown Cat</span>：<br />完整交互、深度推演与敏捷回顾手册</h1>
+          <p class="hero-lead">
+            在保留全部 <strong>25 轮真实人机交互</strong> 与 <strong>🧠 AI 总结 / 💬 对话实录</strong> 双层架构基础上，本版本重点补充了 BMAD V7 最具工程含金量的两大核心仪式——<strong><code>bmad-advanced-elicitation</code>（36 个冷读视角发现问题与提出解决方案全过程）</strong> 与 <strong><code>bmad-retrospective</code>（Agile 敏捷验收、跨 Story 审查与技术债追踪全流程）</strong>。
+          </p>
+          <div class="hero-legend-bar">
+            <div class="legend-pill sum">🧠 蓝色浅底卡片 = AI 方法论总结、问题→方案矩阵与敏捷结论</div>
+            <div class="legend-pill dlg">💬 深色金框面板 = 用户 ↔ BMAD 真实交互原话与拍板细节</div>
+          </div>
+          <div class="hero-meta-strip">
+            <div class="hero-pill"><strong>Elicitation</strong> 12 轮 · 36 视角 · 75 条修订</div>
+            <div class="hero-pill"><strong>Retrospective</strong> 3 次全量敏捷验收闭环</div>
+            <div class="hero-pill"><strong>交付规模</strong> 3 Epics · 8 Stories · 30+ Commits</div>
+            <div class="hero-pill"><strong>最终版本</strong> v1.0.1 (2.67 MB 单文件)</div>
+          </div>
+        </div>
+        <div class="hero-showcase">
+          <div class="hero-showcase-head">
+            <span>MARKDOWN CAT v1.0.1 · 实机成品</span>
+            <span>点击图片可高清放大</span>
+          </div>
+          <img src="assets/journey/05-live-app-workspace.png" alt="Markdown Cat 最终双栏工作区实机截图" data-zoom />
+          <div class="hero-metrics">
+            <div class="metric-box"><div class="val">75 条</div><div class="lbl">事前推演避坑修订</div></div>
+            <div class="metric-box"><div class="val">3 次</div><div class="lbl">Epic 敏捷回顾闭环</div></div>
+            <div class="metric-box"><div class="val">70 / 70</div><div class="lbl">Rust+Vitest 全绿</div></div>
+            <div class="metric-box"><div class="val">0.507 s</div><div class="lbl">实机冷启动耗时</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- STICKY HANDBOOK TOOLBAR -->
+  <div class="handbook-toolbar">
+    <div class="toolbar-inner">
+      <div class="search-box">
+        <span>🔍</span>
+        <input type="text" id="searchInput" placeholder="搜索手册内容（如：Red Team、Pre-mortem、SVG、hard_link、AI-01、Retrospective、360…）" />
+        <span class="search-count" id="searchCount">全部显示</span>
+      </div>
+      <div class="toolbar-controls">
+        <button class="filter-btn active" data-mode="all">全部视图（总结+对话）</button>
+        <button class="filter-btn sum-btn" data-mode="summary">🧠 只看 AI 总结</button>
+        <button class="filter-btn dlg-btn" data-mode="dialogue">💬 只看人机交互</button>
+        <button class="filter-btn" id="toggleAllDetails">📂 展开全部折叠</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-title">手册章节与速查导航</div>
+      <ul class="nav-list" id="navList">
+        <li><a class="nav-link active" href="#cheatsheet"><span class="nav-num">00</span>BMAD V7 技能与口令速查表</a></li>
+        <li><a class="nav-link" href="#elicitation-guide"><span class="nav-num">M1</span>深度推演方法论：问题→方案全录</a></li>
+        <li><a class="nav-link" href="#retro-guide"><span class="nav-num">M2</span>敏捷回顾方法论：5 阶段验收环</a></li>
+        <li><a class="nav-link" href="#phase-0"><span class="nav-num">P0</span>Workshop 规划、安装与留痕</a></li>
+        <li><a class="nav-link" href="#phase-1"><span class="nav-num">P1</span>头脑风暴：发散与 MoSCoW</a></li>
+        <li><a class="nav-link" href="#phase-2"><span class="nav-num">P2</span>John 执笔 Initiative PRD</a></li>
+        <li><a class="nav-link" href="#phase-3"><span class="nav-num">P3</span>Winston 架构 + Sally UX</a></li>
+        <li><a class="nav-link" href="#phase-4-init"><span class="nav-num">P4a</span>Sofia 收编拆解 + E01 详设</a></li>
+        <li><a class="nav-link" href="#sprint-1"><span class="nav-num">S1</span>Sprint 1 · Epic 01 + 推演/回顾</a></li>
+        <li><a class="nav-link" href="#sprint-2"><span class="nav-num">S2</span>Sprint 2 · Epic 02 + 推演/回顾</a></li>
+        <li><a class="nav-link" href="#sprint-3"><span class="nav-num">S3</span>Sprint 3 · Epic 03 + 推演/回顾</a></li>
+        <li><a class="nav-link" href="#release"><span class="nav-num">R1</span>CI/CD、360/SignPath 与 v1.0.1</a></li>
+        <li><a class="nav-link" href="#takeaways"><span class="nav-num">★</span>新人避坑与方法论沉淀</a></li>
+      </ul>
+      <div class="sidebar-legend">
+        <div class="legend-row"><span class="dot" style="background: var(--sum-accent);"></span> 蓝色浅底 = AI 总结与结论</div>
+        <div class="legend-row"><span class="dot" style="background: #f59e0b;"></span> 琥珀框黑底 = 真实人机对话</div>
+        <div class="legend-row"><span class="dot" style="background: var(--purple);"></span> 紫色标签 = 推演冷读视角</div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="content">
+
+      <!-- 00: SKILL CHEAT SHEET -->
+      <section class="phase-section" id="cheatsheet">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">速查手册 · Cheat Sheet</span>
+            <span class="badge badge-agile">零基础 3 分钟看懂 BMAD V7</span>
+          </div>
+          <span class="badge badge-time">10 个核心 Skills 全景映射</span>
+        </div>
+        <h2>BMAD V7 角色与技能速查表：什么时候该叫谁、怎么说话？</h2>
+        <p class="phase-intro">
+          对没有用过 BMAD 的读者来说，最大的门槛往往是“不知道什么时候该调用哪个 Agent/Skill”。在 Markdown Cat 的完整开发过程中，我们实际调用了以下 10 个核心技能，你可以直接复制表格里的<strong>“真实触发口令”</strong>在自己的项目里使用。
+        </p>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · BMAD V7 技能速查表（按软件生命周期排序）</span>
+            <span class="block-sub">对照 Agile 敏捷角色</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>BMAD Skill / 角色</th><th>对应敏捷阶段</th><th>什么时候用它？</th><th>本项目真实触发口令</th><th>核心输出产物</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>bmad-brainstorming</code></td><td>Product Vision</td><td>想法还很模糊，想发散亮点并裁剪 V1 最小范围时</td><td>“启动头脑风暴。我想做一款能够在受控电脑上运行的…”</td><td><code>ideas.md</code>、<code>brainstorm.html</code>、Intent Doc</td></tr>
+                <tr><td><code>bmad-agent-pm</code> (John)</td><td>Product Backlog &amp; OKR</td><td>需要把意图变成带量化 OKR、红线与 Epic 地图的 PRD 时</td><td>“请产品经理帮我生成 PRD”</td><td><code>prd-markdown-cat.md</code>、<code>prd-epic-03.md</code></td></tr>
+                <tr><td><code>bmad-agent-architect</code> (Winston)</td><td>Architecture Spine</td><td>需要拍板技术栈、离线/安全红线、跨层 IPC 契约时</td><td>“请系统架构师 Winston 梳理架构主干”</td><td><code>arch-spine-markdown-cat.md</code>、<code>contract.md</code></td></tr>
+                <tr><td><code>bmad-agent-ux-designer</code> (Sally)</td><td>UX System &amp; Prototype</td><td>需要统一配色 Token、布局规范或先看可交互 HTML 原型时</td><td>“先找 UX 设计师 Sally 做系统级 UX 设计”</td><td><code>DESIGN.md</code>、<code>EXPERIENCE.md</code>、可交互 HTML 原型</td></tr>
+                <tr><td><code>bmad-agent-po</code> (Sofia)</td><td>Backlog Slicing &amp; Closure</td><td>把定稿文档收编进看板、拆解 Epic/Story 或做最终验收收口时</td><td>“找 Sofia 收编现有定稿文档并拆解 E01 的开发 Story”</td><td><code>initiative-*.md</code>、<code>tickets.toml</code>、<code>story-*.md</code></td></tr>
+                <tr><td><code>bmad-advanced-elicitation</code></td><td>Pre-dev Risk Triage</td><td>Story 涉及并发、状态机、安全边界需在写代码前扫雷时</td><td>“使用 bmad-advanced-elicitation 评估一下 Story 1.2”</td><td>多轮冷读修订建议 + <code>elicitation-*.md</code></td></tr>
+                <tr><td><code>bmad-party-mode</code></td><td>Cross-functional Debate</td><td>方案存在产品 vs 技术 vs UX 方向性分歧，需要多角色辩论时</td><td>（用户询问对比后，因分歧小选用 Elicitation 替代）</td><td>多角色圆桌意见碰撞记录</td></tr>
+                <tr><td><code>bmad-build</code></td><td>Sprint Execution</td><td>拿着就绪的 Story 正式调研、出 Plan、编码、单测与 Quick Review</td><td>“使用 bmad-build 开始实现 epic-01 中的 Story 1.1”</td><td><code>*-plan.md</code>、源码、单元测试、Git Commit</td></tr>
+                <tr><td><code>bmad-walkthrough</code></td><td>Guided Code Review</td><td>代码刚写完，想让 AI 分块带你逐行看懂机制或实机点验时</td><td>“bmad-walkthrough 走查本次提交”</td><td><code>walkthrough-1-1-cold-start.md</code></td></tr>
+                <tr><td><code>bmad-retrospective</code></td><td>Sprint Review &amp; Retro</td><td>一个 Epic 全部 Story 完成后，做跨边界审查、闭环验证与经验沉淀</td><td>“对 epic-01 进行整体验收与回顾”</td><td><code>epic-01/02/03-retrospective.md</code>、ADR</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- M1: ADVANCED ELICITATION DEEP DIVE -->
+      <section class="phase-section" id="elicitation-guide">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-purple">深度推演方法论 · Advanced Elicitation</span>
+            <span class="badge badge-agile">写代码前 AI 如何主动发现问题并给出方案？</span>
+          </div>
+          <span class="badge badge-time">共 5 次实战 · 12 轮 · 36 个冷读视角 · 75 条修订</span>
+        </div>
+        <h2><code>bmad-advanced-elicitation</code> 全解：用多视角冷读把 Bug 消灭在写代码前</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 为什么这是 BMAD V7 最核心的“防返工武器”？</span>
+            <span class="block-sub">机制拆解：并行冷读子代理 + Before/After 修订 + 人工拍板</span>
+          </div>
+          <p>
+            很多新手用 AI 写代码时，习惯把 PRD 或 Story 直接丢给 AI 开写，结果写到一半才发现并发冲突、安全漏洞或状态机死锁。<strong><code>bmad-advanced-elicitation</code></strong> 的核心原理是：<strong>在写代码之前，每轮并行派出 3 个完全不同思维模型的独立子代理（冷读视角），对同一份 Story 或 Plan 进行压力测试，把发现的隐患直接写成可落地的“修订前（Before）→ 修订后（After）”方案，由人一键拍板应用。</strong>
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>推演对象</th><th>轮次与视角（每轮 3 个并行子代理）</th><th>采纳修订数</th><th>代表性“发现的问题 → AI 提出的解决方案”</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Story 1.2</strong><br /><span style="font-size:11.5px;color:#64748b;">双栏编辑与原子存盘</span></td>
+                  <td><strong>3 轮 9 视角</strong>：Edge Case Sweep、Assumption Audit、Red Team / Subtraction、Pre-mortem、Question the Question / Consistency、Second-Order、Steelmanning</td>
+                  <td><strong>18 项</strong><br />(7+6+5 全部应用)</td>
+                  <td><strong>发现</strong>：启动建 0 字节文件产生垃圾；POSIX <code>rename</code> 可能静默覆盖并发文件；关窗写失败会死锁无法退出。<br /><strong>方案</strong>：改为内存命名 + 首次落盘 <code>create_new/hard_link</code> 排他占位；关窗失败阻断并给“放弃更改并关闭”逃生出口。</td>
+                </tr>
+                <tr>
+                  <td><strong>Story 1.3 Plan</strong><br /><span style="font-size:11.5px;color:#64748b;">新建/历史/路径切换</span></td>
+                  <td><strong>2 轮 6 视角</strong>：Edge Case、Pre-mortem、Red Team / Subtraction、Consistency Check、Second-Order Thinking</td>
+                  <td><strong>9 项</strong><br />(6+3 全部应用)</td>
+                  <td><strong>发现</strong>：切换文档用 <code>setValue</code> 会保留上篇 Undo 栈（按 Ctrl+Z 撤回上篇内容）；悬空符号链接可绕过校验。<br /><strong>方案</strong>：新增 <code>resetValue()</code> 重建 <code>EditorState</code> 清空 Undo；<code>symlink_metadata</code> 拦截悬空链接。</td>
+                </tr>
+                <tr>
+                  <td><strong>Story 2.1</strong><br /><span style="font-size:11.5px;color:#64748b;">多主题/状态栏/同步滚动</span></td>
+                  <td><strong>2 轮 6 视角</strong>：Edge Case、Assumption Audit、Inversion Analysis / Subtraction、Red Team、Constraint Injection</td>
+                  <td><strong>16 项</strong><br />(8+8 全部应用)</td>
+                  <td><strong>发现</strong>：快速切换主题时异步写盘乱序覆盖；<code>.md</code> 保存失败与主题写失败共用徽章会互相误清；首帧绘制前会主题闪烁。<br /><strong>方案</strong>：主题写盘串行化（last-write-wins）；隔离两类失败状态；首帧绘制前同步注入 <code>dataset.theme</code>。</td>
+                </tr>
+                <tr>
+                  <td><strong>Story 2.2 Plan</strong><br /><span style="font-size:11.5px;color:#64748b;">/ 快捷语法面板</span></td>
+                  <td><strong>2 轮 6 视角</strong>：Edge Case、Occam's Razor、Pre-mortem / Red Team、Consistency Check、User Focus Group</td>
+                  <td><strong>10 项</strong><br />(5+5 全部应用)</td>
+                  <td><strong>发现</strong>：中文输入法（IME）拼音组合期间按回车/斜杠误触发；<code>Esc</code> 关闭后前文打字又重弹；纯光标移动误弹。<br /><strong>方案</strong>：入口守卫 <code>view.composing</code>；<code>dismissedFrom</code> 随 <code>tr.changes.mapPos</code> 映射；仅 <code>docChanged</code> 允许打开。</td>
+                </tr>
+                <tr>
+                  <td><strong>Epic 03 (S1~S3)</strong><br /><span style="font-size:11.5px;color:#64748b;">Win10/图片/导出</span></td>
+                  <td><strong>3 轮 9 视角</strong>：Edge Case、Pre-mortem、Devil's Advocate / Consistency、Assumption、Occam's Razor / Second-Order、First Principles、Red Team</td>
+                  <td><strong>22 项 + 2 决策</strong><br />(10+6+6 全部应用)</td>
+                  <td><strong>发现</strong>：SVG 黑名单清洗易被 <code>&lt;foreignObject&gt;</code>/<code>//evil.com</code>/嵌套炸弹绕过；<code>%USERPROFILE%</code> 若为 UNC 路径会泄露 NTLM；<code>%2e%2e</code> 路径穿越。<br /><strong>方案</strong>：升级为 <code>roxmltree</code> 严格白名单 XML 重构；拒绝 UNC/符号链接；URL 解码 + <code>canonicalize()</code> 沙箱前缀校验。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="paper-details">
+            <summary>🔍 展开查看典型“AI 发现问题 → 给出方案”真实案例卡片（精选自 Story 1.2 / 1.3 / 2.1 / 2.2 / Epic 03）</summary>
+            <div class="ps-grid">
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">Red Team + Pre-mortem</span><span class="ps-tag">Story 1.2 · E01-REQ-09/10</span></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>若两窗口同秒首次落盘，POSIX <code>rename</code> 会静默覆盖对方文件；若启动就建 0 字节文件，用户直接关闭会留满目录垃圾；若关窗时磁盘拔出（U 盘拔出），死等 flush 会导致软件永远关不掉。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) 内存命名不建空文件；2) 首次写入在 <code>DOC_NAMING_MUTEX</code> 内用 <code>create_new / hard_link</code> 排他占位解析 <code>-1/-2</code> 并绑定路径；3) 关窗拦截 <code>CloseRequested</code>，flush 失败则阻断并弹出“放弃未保存更改并关闭”逃生出口。</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">Edge Case + Red Team</span><span class="ps-tag">Story 1.3 · E01-REQ-12/14</span></div>
+                <div class="ps-head" style="display:none"></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>打开历史文件若只调 <code>setValue(content)</code>，用户按 <code>Cmd/Ctrl+Z</code> 会把上一篇文档撤回；切换存储路径时若先改 UI 再分配新文件名，分配失败会导致状态栏与编辑区目录错位。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) 新增 <code>editor.resetValue(content)</code> 重建 <code>EditorState</code> 彻底清空 Undo 栈；2) 触发路径切换前先 <code>await saveQueue.flush()</code>，失败直接进恢复模式抢救，成功且新文件名分配完成后才更新状态栏。</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">Inversion + Constraint</span><span class="ps-tag">Story 2.1 · E02-REQ-08/12</span></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>左右双栏同步滚动若用同步锁立即释放，WebView 异步触发的 <code>scroll</code> 事件会引发跨帧无限回弹死循环；中英文混排字数若把中文标点算成字数会导致虚高。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) <code>isSyncing</code> 锁延迟至下一动画帧释放，跳过 <code>&lt; 1px</code> 微小偏移与不可滚动容器；2) 精确定义 <code>words</code> = CJK 表意文字（不含标点）+ <code>[A-Za-z0-9]+</code> 连续词元，<code>chars</code> = <code>text.length</code>。</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">Red Team + User Focus</span><span class="ps-tag">Story 2.2 · E02-REQ-04/05</span></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>用户输入 <code>/to</code> 失配到 <code>/toxz</code> 自动关闭后，退格回到 <code>/to</code> 无法重新打开；输入 <code>https://a.com/b</code> 里的 <code>/</code> 会误弹菜单；超矮窗口下翻转弹出可能顶出屏幕。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) 区分 <code>Esc</code> 主动关闭（记录 <code>dismissedFrom</code> 并随编辑映射）与空匹配退格恢复；2) 仅行首或空白后 <code>/</code> 触发；3) 动态约束 <code>maxHeight</code> 并对上下左右坐标做视口夹紧。</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">Devil's Advocate + Red Team</span><span class="ps-tag">Epic 03 · S2/S3 安全边界</span></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>SVG 黑名单剥离 <code>&lt;script&gt;</code> 易被 <code>&lt;foreignObject&gt;</code>、SMIL <code>href</code> 或 <code>//evil.com</code> 绕过；导出 HTML 时恶意路径 <code>./assets/%2e%2e/secret.png</code> 可探测越权文件；PDF 打印视图若含 <code>https://</code> 图片会偷偷发外网请求。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) SVG 升级为 <code>roxmltree</code> 严格白名单 XML 重构且仅用 <code>&lt;img&gt;</code> 渲染；2) URL 解码 + 单层文件名正则 + <code>canonicalize()</code> 前缀沙箱校验；3) PDF 视图挂载前将外链/异常图片替换为离线占位。</div>
+              </div>
+              <div class="ps-card">
+                <div class="ps-head"><span class="ps-lens">First Principles + 2nd Order</span><span class="ps-tag">Epic 03 · S1 Windows</span></div>
+                <div class="ps-problem"><strong>AI 发现的问题：</strong>企业受控 Win10 若将 <code>%USERPROFILE%</code> 重定向到网络 UNC 路径，启动探测会触发出站 SMB/NTLM 认证泄露（违背 <code>INV-3</code>）；把 <code>UserDataFolder</code> 放 <code>.exe</code> 同级会在 U 盘/只读目录崩溃。</div>
+                <div class="ps-solution"><strong>AI 提出的方案：</strong>1) 拒绝 UNC 网络路径与符号链接；2) 采用非破坏性可写探测，<code>UserDataFolder</code> 与 <code>StorageConfig</code> 锁定用户私有本地应用数据目录确定性回退链（禁写公共 Temp）。</div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- M2: RETROSPECTIVE METHODOLOGY DEEP DIVE -->
+      <section class="phase-section" id="retro-guide">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-agile">敏捷回顾方法论 · bmad-retrospective</span>
+            <span class="badge badge-bmad">读者最关注的 Agile 执行闭环</span>
+          </div>
+          <span class="badge badge-time">Epic 01 · Epic 02 · Epic 03 全量执行</span>
+        </div>
+        <h2><code>bmad-retrospective</code> 全解：BMAD V7 如何把 Agile 回顾做成硬核工程验收？</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 不同于“开会聊天”，BMAD 的 5 步证据驱动回顾法</span>
+            <span class="block-sub">每完成一个 Epic 强制执行，不留糊涂账</span>
+          </div>
+          <p>
+            传统敏捷团队的 Retrospective 容易流于形式（“大家聊聊做得好和不好的地方”）。而在 BMAD V7 中，<code>bmad-retrospective</code> 是一套<strong>基于 Git 证据链与多视角代码审查的 5 阶段验收仪式</strong>：
+          </p>
+          <ol>
+            <li><strong>Step 1 · 证据盘点与需求追踪（Evidence &amp; Trace）</strong>：运行 <code>tickets.py status</code> 与 <code>tickets.py trace</code> 核验需求（REQ）、OKR 与不变量（INV）覆盖率是否 100%，并用 <code>git_evidence.py</code> 拉出每个 Story 对应的精确 Commit 范围与 Diff 行数。</li>
+            <li><strong>Step 2 · 聚合视图分析（Aggregate Views）</strong>：跳出单个 Story，从全局代码库审视 5 个架构健康度指标——<strong>架构演进（单向依赖是否被破坏）</strong>、<strong>文件膨胀（God-class 监控，如 <code>main.ts</code> 从 530→934→1,542 行）</strong>、<strong>重复逻辑（Duplication map）</strong>、<strong>模式分歧（Pattern divergence）</strong>与<strong>规格一致性</strong>。</li>
+            <li><strong>Step 3 · 跨 Story 边界三视角审查（Diff-Scope Review）</strong>：派出 <strong>Adversarial（对抗）</strong>、<strong>Edge-Case Hunter（边界猎手）</strong>、<strong>Verification Gap（测试缺口）</strong> 3 个独立审查代理扫描全量 Epic Diff，专抓“单看 Story A/B 都没错，合在一起就打架”的跨边界 Bug（如 <code>AI-01..03</code>、<code>AI-E2-01/03</code>）。</li>
+            <li><strong>Step 4 · 行为实测与上期跟进（Behavior Verification &amp; Follow-through）</strong>：核查测试全绿、包体积、冷启动遥测与桌面端实机点验；同时<strong>逐条核对上一个 Epic 留下的 Action Items</strong> 是“已落地”还是“继续延后”，防止技术债被遗忘。</li>
+            <li><strong>Step 5 · 行动项分级、ADR 沉淀与裁决（Action Items &amp; Verdict）</strong>：将发现分级为 <code>fix now（立即修补）</code>、<code>defer（技术债登记）</code>、<code>Process Lesson（流程改进）</code>，沉淀不可逆架构决策（ADR），最后给出明确裁决（<code>accepted</code> 或 <code>accepted-with-open-items</code>），交由 PO 将 Ticket 标记为 <code>done</code>。</li>
+          </ol>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Epic 回顾</th><th>裁决（Verdict）</th><th>跨边界审查发现与处置</th><th>上期 Action Item 跟进结果</th><th>沉淀的流程/架构资产</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Epic 01</strong><br />(5,040 行 Diff)</td>
+                  <td><code>accepted</code><br />(修复后全部通过)</td>
+                  <td>抓出 5 处高危边界缺陷 + 2 处测试缺口，当场通过 <code>AI-01 ~ AI-03</code> 修复（<code>c321810</code>）；登记 <code>AI-04</code>（<code>config.rs</code> 1,200 行拆分）为技术债。</td>
+                  <td>首个 Epic，无历史遗留。</td>
+                  <td>写入 <code>adr-exclusive-first-write-naming.md</code>；确立 <code>AI-05</code> 流程规则：<strong>开发前主动推荐评审方式</strong>。</td>
+                </tr>
+                <tr>
+                  <td><strong>Epic 02</strong><br />(3,124 行 Diff)</td>
+                  <td><code>accepted</code><br />(修复后全部通过)</td>
+                  <td>抓出 <code>themePopover</code> 与模态框 <code>z-index</code> 冲突及 IME 漏守卫（<code>AI-E2-01</code>）+ 4 项测试缺口（<code>AI-E2-03</code>），当场修复（<code>d44673e</code>）。</td>
+                  <td><code>AI-05</code> <strong>已落地</strong>（S1/S2 均跑 2 轮 Elicitation）；<code>AI-04</code> 未拆分继续延后为 <code>AI-E2-02</code>。</td>
+                  <td>验证“UX 原型 + 事前 Elicitation”可让 Story 2.1/2.2 实现 0 返工。</td>
+                </tr>
+                <tr>
+                  <td><strong>Epic 03</strong><br />(7 Commits)</td>
+                  <td><code>accepted-with-open-items</code></td>
+                  <td>核验 <code>assets.rs</code> / <code>windows_guard.rs</code> / <code>pdf_export.rs</code> 与 Story 3.3 4 轮实机打磨；登记 <code>AI-E3-02</code>（大文件拆分）。</td>
+                  <td>Epic 03 跑满 3 轮 Elicitation 提前消灭安全隐患；文件拆分继续延后。</td>
+                  <td>诚实标记开放项 <strong><code>AI-E3-01</code></strong>（缺真实 Win10 验证与 <code>PrintToPdf</code>），直接驱动后续 CI 与 v0.1.0 闭环！</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- P0: SETUP & WORKSHOP TRAIL -->
+      <section class="phase-section" id="phase-0">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Phase 0 · Setup &amp; Governance</span>
+            <span class="badge badge-agile">初始化 BMAD V7 与自动留痕基建</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 07:15 ~ 07:30 CST (CONV #0, #1)</span>
+        </div>
+        <h2>开局准备：先定“教学留痕规则”，再安装初始化 BMAD V7</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · Phase 0 发生了什么？</span>
+            <span class="block-sub">新手必学：如何正确起手一个 BMAD 项目</span>
+          </div>
+          <p>
+            很多新手一上来就让 AI 直接写代码，但作者在这一步先建立了两项工程基建：1) 在 <code>.agents/rules/workshop-trail.md</code> 和 <code>bmad-references.md</code> 约定自动留痕规则与官方事实基线；2) 通过 <code>npx skills</code> 安装 BMAD V7（<code>7.2.1</code>）的 <code>core-tools</code>（12 Skills）与 <code>method</code>（14 Skills），生成 <code>_bmad/config.toml</code>。
+          </p>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · Phase 0 完整沟通细节</span>
+            <div class="conv-meta"><span>CONV 203582c9 &amp; 525da65e</span><span class="skill-pill">the BMad Agent</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Turn 0.1 · 评估 Workshop 留痕方案与安装 BMAD V7</span><span>07:15 ~ 07:29 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">提出想做面向无编程经验 PM/PgM 的 BMAD V7 端到端实战讲解，用高清截屏与单文件 HTML 记录全过程，并指定两个官方参考网址（<code>github.com/bmad-code-org/BMAD-METHOD</code> 与 <code>docs.bmad-method.org</code>）。随后在工作区输入：<strong>“请按照 BMAD 最新版本 V7”</strong> → <strong>“1 需要”</strong> → <strong>“使用默认值”</strong> → <strong>“我有一个想法，希望你帮我理清思路，具体怎么做？”</strong></div>
+              </div>
+              <div class="msg-row bmad-msg">
+                <div class="speaker-tag bmad">BMAD 响应</div>
+                <div class="msg-text">建议采用“Git 留存 + 里程碑精截 + 组装脚本”双轨留痕；完成 BMAD V7 安装与 <code>_bmad/</code> 初始化后，根据想法成熟度列出 4 条入口路径（<code>bmad-brainstorming</code> / <code>bmad-forge-idea</code> / <code>bmad-deep-recon</code> / <code>bmad-agent-analyst</code>），引导用户选择从头脑风暴起步。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- P1: BRAINSTORMING -->
+      <section class="phase-section" id="phase-1">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Phase 1 · Analysis (bmad-brainstorming)</span>
+            <span class="badge badge-agile">需求发散与 MoSCoW 范围收敛</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 07:36 ~ 09:07 CST (CONV #1)</span>
+        </div>
+        <h2>头脑风暴：从“绕开公司 IT 管控”的直觉到 V1/V1.5/V2 清晰边界</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 4 轮结构化技法收敛 22 条灵感</span>
+            <span class="block-sub">First Principles → SCAMPER → Ship in 60 Minutes → MoSCoW</span>
+          </div>
+          <p>
+            在 <strong>Creative Partner（创意搭档）</strong> 模式下，AI 与用户轮流碰撞点子，把“受控机免安装”提炼为<strong>“零痕迹便携哲学”</strong>，同时把 <code>/</code> 快捷面板、Antigravity 多主题、图片插入、PDF/HTML 导出有序归入 V1.5/V2，守住 V1 极简五件套。
+          </p>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/journey/00-brain-selector-browser.jpg" alt="头脑风暴启动时的浏览器配置选择界面" data-zoom />
+          <div class="figure-caption">
+            <span><strong>图 1-1：</strong> 启动 <code>bmad-brainstorming</code> 时弹出的 <code>brain-selector.html</code>，用户截图留存并选择“直接在对话中进行”。</span>
+            <span class="res">1024 × 577 · 原始留痕</span>
+          </div>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · 头脑风暴 11 轮关键对话</span>
+            <div class="conv-meta"><span>CONV 525da65e · Turns 5–15</span><span class="skill-pill">bmad-brainstorming</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Turn 1.1 ~ 1.4 · 想法输入、技法碰撞与“不用一次想全”的定心丸</span><span>07:36 ~ 09:07 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">
+                  <ul>
+                    <li>提出核心诉求：在受控 Win10/11、MacBook Pro 上免安装双击运行 Markdown 编辑器，可拖拽双栏、实时预览、自定义路径、自动存盘，V1 先跑在 MacBook Pro。</li>
+                    <li>选定 <strong>协作模式 2（创意搭档）+ 技法 1, 2, 4</strong>；第一性原理下明确“纯绿色单文件、不写 Windows 注册表、分平台默认目录、启动缺失则弹窗重设”。</li>
+                    <li>SCAMPER 轮炸出 7 个亮点：<code>.md</code> 格式、Antigravity 风格多 Theme、简洁菜单栏、<code>/</code> 快捷语法面板、图片插入、导出 PDF/HTML、底部字数统计。</li>
+                    <li>60 分钟裁剪锁定 V1 五件套后，追问新手顾虑：<strong>“如果我现在进入 2（收敛），后续有想法还可以继续发散吗？不需要一次性想全吧？”</strong></li>
+                  </ul>
+                </div>
+              </div>
+              <div class="msg-row bmad-msg">
+                <div class="speaker-tag bmad">BMAD 响应</div>
+                <div class="msg-text">明确“绝对不需要一次性想全，后续任何阶段都可随时基于 <code>ideas.md</code> 继续发散”。完成 MoSCoW 分层收敛后，按用户要求“两份都要”产出 <code>brainstorm.html</code> 与意图文档，并写入决策卡。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/journey/01-brainstorm-report.png" alt="BMAD 头脑风暴可视化报告 brainstorm.html" data-zoom />
+          <div class="figure-caption">
+            <span><strong>图 1-2：</strong> 头脑风暴收官产出的 <code>brainstorm.html</code> 报告。</span>
+            <span class="res">2880 × 1840 · Retina HD</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- P2: PLANNING / PRD -->
+      <section class="phase-section" id="phase-2">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Phase 2 · Planning (bmad-agent-pm · John)</span>
+            <span class="badge badge-agile">项目级 PRD、OKR 三档门禁与硬不变量</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 14:42 ~ 15:07 CST (CONV #1)</span>
+        </div>
+        <h2>产品规划：John 用“三档 OKR + 6 条硬红线”把感觉变成可验收契约</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 量化门禁与系统不变量</span>
+            <span class="block-sub">产出 prd-markdown-cat.md · spec_lint 0 告警</span>
+          </div>
+          <p>
+            PM <strong>John</strong> 确立了 <code>OKR-1 ~ OKR-5</code>（冷启动 ≤ 1 s、单文件 ≤ 20 MB、万字渲染 ≤ 30 ms、停笔 ≤ 1 s 自动存盘零丢失）以及 6 条不可违背的硬红线（<code>INV-1</code> 纯绿色单文件、<code>INV-2</code> 零注册表、<code>INV-3</code> 完全离线、<code>INV-4</code> 启动路径校验、<code>INV-5</code> 单一纯净工作区、<code>INV-6</code> 标准 <code>.md</code> 落盘）。
+          </p>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · PM John 需求对齐 5 轮</span>
+            <div class="conv-meta"><span>CONV 525da65e · Turns 16–20</span><span class="skill-pill">bmad-agent-pm (John)</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Turn 2.1 ~ 2.2 · 确认容器、Freeform 节奏与最终拍板</span><span>14:42 ~ 15:07 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">“请产品经理帮我生成 PRD” → 确认创建 <code>initiative-markdown-cat</code> 与项目级 PRD，并问“关于撰写节奏你推荐用哪个？” → 随后补充定位升级（开源免费、放 U 盘）、“不联网运行、用户目录存配置”、“每次打开显示空白新文件自动命名存盘，顶栏有新建/打开历史文件” → 最终拍板保持 <code>/</code> 面板在 E02、同意 OKR 阈值，锁定 PRD。</div>
+              </div>
+              <div class="msg-row bmad-msg">
+                <div class="speaker-tag bmad">John 解释</div>
+                <div class="msg-text">推荐 <strong>Freeform</strong> 模式（只问 2–3 个关键拍板问题，不让 AI 瞎猜核心假设），定稿 <code>prd-markdown-cat.md</code> 并自动沉淀决策卡 <code>2026-12-13-150650-initiative-prd-finalized.md</code>。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- P3: SOLUTIONING -->
+      <section class="phase-section" id="phase-3">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Phase 3 · Solutioning (Winston &amp; Sally)</span>
+            <span class="badge badge-agile">架构主干 AD-1~6 + 系统级 UX 原型</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 15:09 ~ 15:37 CST (CONV #2, #3)</span>
+        </div>
+        <h2>方案设计：Winston 拍板 Tauri v2 技术栈，Sally 交付可点击暗黑小样</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · Architecture Spine + 系统 UX 规范</span>
+            <span class="block-sub">AD-1..6 解决全部 OQ-1/2/3 · DESIGN.md + EXPERIENCE.md 定稿</span>
+          </div>
+          <p>
+            <strong>Winston</strong> 拍板 <code>AD-1 ~ AD-6</code>（Tauri v2 + CodeMirror 6 + <code>markdown-it</code> + <code>default-src 'self'</code> CSP + <code>~/.markdown-cat/config.json</code> + <code>YYYYMMDD-HHMMSS.md</code> + 500 ms 原子写入 + 单向 IPC 边界）。<strong>Sally</strong> 先生成 3 套暗黑配色 + 2 种顶栏的可交互小样，让用户试玩后锁定 <strong>Obsidian Studio 黑曜石工作台 + 34px 紧凑顶栏 + 24px 超薄状态栏</strong>。
+          </p>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/journey/02-ux-system-mockup.png" alt="Sally 设计的系统级 UX 原型" data-zoom />
+          <div class="figure-caption">
+            <span><strong>图 3-1：</strong> Sally 交付的 <code>obsidian-workspace.html</code> 高保真原型。</span>
+            <span class="res">2880 × 1840 · Retina HD</span>
+          </div>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · Winston 与 Sally 的对话细节</span>
+            <div class="conv-meta"><span>CONV 9bdb20f1 &amp; 8958e543</span><span class="skill-pill">bmad-agent-architect</span><span class="skill-pill">bmad-agent-ux-designer</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Turn 3.1 ~ 3.2 · 技术拍板、小样试玩与 /learn 规则固化</span><span>15:09 ~ 15:37 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">Winston 梳理主干后选定 <strong>选项 A（Tauri v2）</strong>、同意分平台默认目录与 <code>YYYYMMDD-HHMMSS.md</code> 写入 PRD。找 Sally 时选定“深邃科技暗黑、先画可点击切换的 HTML 小样” → 试玩后选定<strong>“黑曜石工作台 + 居中快速选择浮层 + 超薄状态栏 + 34px 紧凑单行顶栏”</strong>，并用 <code>/learn 请记住，永远用简体中文跟我沟通</code> 写入全局 <code>GEMINI.md</code>。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- P4-INIT -->
+      <section class="phase-section" id="phase-4-init">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Phase 4a · PO 建单与 Epic 01 架构详设</span>
+            <span class="badge badge-agile">Sofia (PO) + Winston (Arch-Epic)</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 15:38 ~ 15:55 CST (CONV #4, #5)</span>
+        </div>
+        <h2>进入敏捷看板：Sofia 收编拆解 3 个 Epic，Winston 补全 IPC 契约</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 从规划文档到可执行 Ticket 树</span>
+            <span class="block-sub">tickets.toml 100% 追踪 · arch-epic-01 锁定 8 个 IPC 命令</span>
+          </div>
+          <p>
+            <strong>Sofia</strong> 收编所有定稿文档到 <code>initiative-markdown-cat.md</code> 并拆解为 <code>E01 / E02 / E03</code>；<strong>Winston</strong> 随后补全 <code>arch-epic-01.md</code> 与 <code>contract.md</code>（8 个 Tauri IPC、<code>StorageConfig</code> 兼容 Schema、冷启动时序图与原子写盘状态机）。
+          </p>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/journey/03-arch-epic01-diagram.png" alt="Winston 绘制的 Epic 01 架构契约与数据流图" data-zoom />
+          <div class="figure-caption">
+            <span><strong>图 4-1：</strong> 架构师 Winston 输出的 <code>arch-epic-01.html</code> 架构视图。</span>
+            <span class="res">2880 × 1840 · Retina HD</span>
+          </div>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · PO 收编与 Arch-Epic 确认</span>
+            <div class="conv-meta"><span>CONV 2fcb6a87 &amp; ce1494a6</span><span class="skill-pill">bmad-agent-po</span><span class="skill-pill">bmad-agent-architect</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">“找 Sofia 收编 Markdown Cat 的现有定稿文档并拆解 E01 的开发 Story” → “请 Winston 补全 arch-epic” → 确认接受全部契约细节定稿。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SPRINT 1: EPIC 01 -->
+      <section class="phase-section" id="sprint-1">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Sprint 1 · Epic 01 (V1 MVP)</span>
+            <span class="badge badge-agile">Story 1.1~1.3 + Elicitation + Retrospective</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 15:57 ~ 19:57 CST (CONV #6~#10)</span>
+        </div>
+        <h2>Sprint 1：V1 MVP 实现、3 轮事前推演与首次敏捷回顾闭环</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · Sprint 1 交付、推演与 Retrospective 全过程</span>
+            <span class="block-sub">5 Commits · 16 Rust + 15 Vitest · 2.58 MiB · 冷启动 0.531 s</span>
+          </div>
+          <div class="story-grid">
+            <div class="story-card">
+              <div class="story-top"><span class="story-id">STORY 1.1</span><span class="commit-hash">304ef74 · 777c61c</span></div>
+              <h4>便携冷启动与存储路径初始化</h4>
+              <p>Tauri v2 骨架、<code>config.json</code>、缺失路径弹窗；实机修复 macOS <code>NSOpenPanel</code> 主线程死锁。</p>
+            </div>
+            <div class="story-card">
+              <div class="story-top"><span class="story-id">STORY 1.2</span><span class="commit-hash">a8f4bcc · 23ce808</span></div>
+              <h4>双栏编辑器、排他命名与原子存盘</h4>
+              <p><strong>3 轮 Elicitation（18 项修订）</strong>后开发，CM6 + <code>markdown-it</code> + <code>hard_link</code> 排他命名 + GFM 复选框。</p>
+            </div>
+            <div class="story-card">
+              <div class="story-top"><span class="story-id">STORY 1.3</span><span class="commit-hash">7e97b43</span></div>
+              <h4>极简顶栏「新建 / 历史 / 路径切换」</h4>
+              <p><strong>2 轮 Elicitation（9 项修订）</strong>后开发，<code>resetValue</code> 清空 Undo 栈、<code>list_documents</code> 符号链接校验。</p>
+            </div>
+          </div>
+
+          <details class="paper-details">
+            <summary>📋 展开查看 Epic 01 Retrospective（敏捷回顾）完整发现与 Action Items（AI-01 ~ AI-05）</summary>
+            <ul>
+              <li><strong>聚合视图（Aggregate Views）</strong>：前端保持单向无环依赖；发现 <code>src-tauri/src/config.rs</code> 膨胀至 1,200 行且存在重复符号链接校验（登记为技术债 <code>AI-04</code>）；发现 <code>handleNewDocument</code> 与 <code>handleOpenPathSwitch</code> 在 <code>flush()</code> 失败时行为不一致。</li>
+              <li><strong>三视角跨 Story 审查（Adversarial / Edge-Case / Verification Gap）</strong>：精准抓出 5 处隐患并当场通过 <code>AI-01 ~ AI-03</code> 修复（commit <code>c321810</code>）：1) 恢复路径失败弹窗静默关闭；2) 切换路径先改状态栏再分配文件名导致错位；3) <code>handleNewDocument</code> 失败静默无响应；4) 历史同路径未限定 <code>Saved</code> 状态；5) <code>isSafeUri</code> 未拦截 <code>//evil.example</code> 协议相对 URL；补齐 2 项回归测试。</li>
+              <li><strong>流程教训与 ADR</strong>：写入 <code>docs/decisions/adr-exclusive-first-write-naming.md</code>；确立 <strong><code>AI-05</code>（Process Lesson）</strong>——后续所有 Story 动工前由 AI 主动建议评审方式。</li>
+            </ul>
+          </details>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · Sprint 1 关键对话（含 Elicitation 与 Retro 互动）</span>
+            <div class="conv-meta"><span>CONV 4836bfc3 · 91fab7a6 · d89a7892 · 863361ce</span><span class="skill-pill">bmad-build</span><span class="skill-pill">bmad-advanced-elicitation</span><span class="skill-pill">bmad-retrospective</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Story 1.1 · Git 基线、Walkthrough 科普与实机卡死修复</span><span>15:57 ~ 16:27 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">“使用 <code>bmad-build</code> 开始实现 Story 1.1” → 采纳 AI 建议先做初始提交隔离规划产物 → 用 <code>bmad-walkthrough</code> 走查并问<strong>“<code>bmad-walkthrough</code> 具体是做什么的？一定要做吗？”</strong> → 实机测试发现<strong>“选择文件夹时系统卡住转圈”</strong> → 修复后又问<strong>“为什么无法编辑、无法点新建和历史？”</strong></div>
+              </div>
+              <div class="msg-row bmad-msg">
+                <div class="speaker-tag bmad">BMAD 响应</div>
+                <div class="msg-text">科普 Walkthrough 为可选人工走查；将 <code>pick_storage_dir</code> 移至异步后台线程修复 macOS <code>NSOpenPanel</code> 死锁（<code>777c61c</code>）；解释垂直切片规划（编辑器与顶栏分别在 Story 1.2 / 1.3）。</div>
+              </div>
+            </div>
+
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Story 1.2 &amp; 1.3 · Elicitation 对比与 5 轮事前推演</span><span>16:31 ~ 19:42 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">对 Story 1.2 连续执行 3 轮 <code>bmad-advanced-elicitation</code>（共 18 项修订“全部应用”），并追问：<strong>“Story 1.1 开发前没做 elicitation 有什么影响，为什么没提醒我？”</strong> → 实机试用 Story 1.2 后反馈<strong>“待办列表语法不支持”</strong> → 修复 <code>23ce808</code>。<br />进入 Story 1.3 时提问：<strong>“<code>bmad-advanced-elicitation</code> 与 <code>bmad-party-mode</code> 都能评审吗？区别是什么？针对 Story 1.3 建议用哪个？”</strong> → 采纳建议运行 2 轮 Elicitation（应用 9 项修订）后零遗留交付（<code>7e97b43</code>）。</div>
+              </div>
+              <div class="msg-row bmad-msg">
+                <div class="speaker-tag bmad">BMAD 响应</div>
+                <div class="msg-text">阐明 Elicitation 专攻<strong>单点深度扫雷与边界加固</strong>，Party Mode 适合<strong>跨职能权衡争论</strong>。Story 1.3 交互已定稿、核心风险在 <code>flush()</code> 竞态与路径越权，故推荐 Elicitation。</div>
+              </div>
+            </div>
+
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Epic 01 Retrospective · 敏捷回顾与流程改进</span><span>19:43 ~ 19:57 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">“对 <code>epic-01</code> 进行整体验收与回顾” → 提出关键流程要求：<strong>“我希望在后续任务中，你能够根据 Story 的内容，主动建议我采取哪种设计、方案评审方式，避免后续再进行修改或调整。”</strong> → 随后拍板：<strong>“1. 批准（写入 ADR） 2. 修复 AI-01～AI-03”</strong> → <strong>“请 PO 执行收口”</strong>。</div>
+              </div>
+              <div class="msg-row lock-msg">
+                <div class="speaker-tag lock">✅ Sprint 1 敏捷闭环</div>
+                <div class="msg-text">修复 <code>AI-01~03</code> 并重打包复测（<code>2.58 MiB</code> / 冷启动 <code>531 ms</code>），<code>epic-01</code> 全部 Story 标记 <code>done</code>。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SPRINT 2: EPIC 02 -->
+      <section class="phase-section" id="sprint-2">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Sprint 2 · Epic 02 (V1.5 效率与视觉)</span>
+            <span class="badge badge-agile">UX 先行 + 4 轮 Elicitation + Retrospective</span>
+          </div>
+          <span class="badge badge-time">2026-12-13 20:39 ~ 22:13 CST (CONV #11~#16)</span>
+        </div>
+        <h2>Sprint 2：UX 原型防遮挡 + 26 项事前推演修订 = 一次编码零缺陷</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · Sprint 2 的 Elicitation 与 Retrospective 闭环</span>
+            <span class="block-sub">2 Commits · 18 Rust + 28 Vitest · 万字渲染 ≤ 30 ms</span>
+          </div>
+          <p>
+            吸收 Sprint 1 回顾的 <code>AI-05</code> 教训，Sprint 2 先由 Sally 画出可交互原型 <code>epic-02-prototype.html</code>（用户在原型阶段就抓出了底部遮挡问题），再对 Story 2.1 和 2.2 各自跑 2 轮 Elicitation（共 <strong>26 项修订</strong>），提前解决主题异步乱序、IME 误触与视口夹紧，使两份代码均以 <strong>1 次提交</strong>通过。随后的 <code>epic-02-retrospective.md</code> 重点检查了 <code>AI-05</code> 落地情况，并通过跨 Story 审查抓出 <code>themePopover</code> 与模态框 <code>z-index</code> 冲突（<code>AI-E2-01</code>）及 4 项测试缺口（<code>AI-E2-03</code>），当场修复闭环（<code>d44673e</code>）。
+          </p>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/journey/04-epic02-ux-prototype.png" alt="Epic 02 UX 原型截图" data-zoom />
+          <div class="figure-caption">
+            <span><strong>图 5-1：</strong> Sally 为 Epic 02 设计的 <code>epic-02-prototype.html</code> 原型。</span>
+            <span class="res">2880 × 1840 · Retina HD</span>
+          </div>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · Sprint 2 UX 原型、Elicitation 与回顾</span>
+            <div class="conv-meta"><span>CONV fba496ee · 00472e62 · be23968f</span><span class="skill-pill">ux-epic</span><span class="skill-pill">bmad-advanced-elicitation</span><span class="skill-pill">bmad-retrospective</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">UX 原型打磨 · 13 项语法与防底部遮挡</span><span>20:42 ~ 21:05 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">选择先画可交互 HTML 原型 → 对照截图要求顶栏加主题入口、扩展 <code>/</code> 菜单（延后折叠列表）、底部常驻「字数·字符数」与「同步滚动: 开」 → 贴出对比截图指出：<strong>“如图 1，光标在屏幕下方时，输入 <code>/</code> 弹出的窗口很多被遮挡了，请参考图 2 让底部显示全。”</strong>（Sally 立刻改为自动向上翻转）。</div>
+              </div>
+            </div>
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Story 2.1 &amp; 2.2 Elicitation + Epic 02 Retro</span><span>21:10 ~ 22:13 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">对 Story 2.1 跑 2 轮 Elicitation，第 2 轮面对 8 条建议时问<strong>“直接告诉我，你建议采纳哪些修订？”</strong> → AI 分“强烈必采纳 / 无损瘦身”两档推荐后，用户拍板<strong>“8 项全部采纳”</strong>并按更新后的 Plan 实施（<code>f260fd5</code>）。Story 2.2 同样跑 2 轮 Elicitation（应用 10 项）后一次通过审查（<code>ca57e6e</code>）。最后执行<strong>“推进 Epic 02 收尾/回顾”</strong>，修复 <code>AI-E2-01</code> 与 <code>AI-E2-03</code>（<code>d44673e</code>）。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SPRINT 3: EPIC 03 -->
+      <section class="phase-section" id="sprint-3">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">Sprint 3 · Epic 03 (V2 跨平台、图片与导出)</span>
+            <span class="badge badge-agile">3 轮 9 视角推演 + 5 次 PDF 打磨 + 开放项驱动上线</span>
+          </div>
+          <span class="badge badge-time">2026-12-14 10:57 ~ 21:40 CST (CONV #17~#22)</span>
+        </div>
+        <h2>Sprint 3：9 视角安全推演、PDF 5 连打磨与 Retrospective 开放项</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · Epic 03 Elicitation 与 Retrospective 价值体现</span>
+            <span class="block-sub">7 Commits · 32 Rust + 38 Vitest · 单文件 2.67 MB</span>
+          </div>
+          <p>
+            动工前对 Epic 03 全部 3 个 Story 并行运行 <strong>3 轮 9 视角</strong> Elicitation，采纳 <strong>22 项安全修订 + 2 项架构决策</strong>，把 SVG XSS/XXE、<code>%2e%2e</code> 路径穿越、UNC 网络路径泄露、WebView 外链劫持全部封堵在设计阶段。Story 3.3 在 macOS 实机经历了 5 轮打磨（含跳过系统打印面板直接 Save as PDF 并修复 2.3 GB 无限分页 Bug）。<br />
+            随后的 <code>epic-03-retrospective.md</code> 诚实给出 <strong><code>accepted-with-open-items</code></strong> 裁决，明确指出开放项 <strong><code>AI-E3-01</code>（缺真实 Windows 10/11 验证与 <code>WebView2 PrintToPdf</code>）</strong>——正是这条 Retrospective 开放项，直接驱动了下一阶段 GitHub Actions 与 Windows 10 实机闭环！
+          </p>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · Epic 03 规划、Elicitation 决策与 PDF 5 连打磨</span>
+            <div class="conv-meta"><span>CONV 6eb8f799 · cb5648bd · 7300733e</span><span class="skill-pill">bmad-advanced-elicitation</span><span class="skill-pill">bmad-build</span><span class="skill-pill">bmad-retrospective</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Epic 03 边界拍板 + 3 轮 9 视角推演</span><span>11:06 ~ 18:29 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">选路径 A 先 PRD 后架构再拆 Story；拍板“图片同名追加序号保留两份、支持 PNG/JPG/JPEG/WebP/GIF/SVG 上限 10MB、缺图警告但允许导出”。随后对 3 个 Story 跑 3 轮 Elicitation：<strong>“应用全部。待决策项目全部按照你的推荐进行”</strong>（采纳 22 项修订与“扁平 <code>assets/</code> 目录”、“HTML 原生保存 vs PDF 打印流”两项决策）。</div>
+              </div>
+            </div>
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">Story 3.3 实机 5 连打磨 + Epic 03 收尾</span><span>20:26 ~ 21:29 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">连续 4 轮精准实机反馈：1) 导出 PDF 无反应（缺 <code>core:webview:allow-print</code>）；2) 文件名需与 HTML 一致 + Word 边距 + 独立「打印」按钮；3) 跳过系统打印面板直接 Save as PDF；4) 同名替换导出 PDF 无法打开且鼠标一直转圈（修复 2.3 GB 无限分页）→ 验收通过后<strong>“完成 Epic 03 收尾”</strong> → 看到回顾里的开放项后追问：<strong>“后续开放项这个怎么测？”</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RELEASE & BUGFIXES -->
+      <section class="phase-section" id="release">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">CI/CD · 真机排障 · Release v0.1.0 → v1.0.1</span>
+            <span class="badge badge-agile">清零 AI-E3-01 开放项</span>
+          </div>
+          <span class="badge badge-time">2026-12-14 21:29 ~ 2026-12-16 09:31 CST (CONV #22~#24)</span>
+        </div>
+        <h2>上线之路：GitHub Actions 双平台构建、360 误报、SignPath 与 v1.0.1</h2>
+
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 真机环境暴露的“最后一公里”</span>
+            <span class="block-sub">3 次正式发版 · v0.1.0 → v1.0.0 → v1.0.1</span>
+          </div>
+          <p>
+            顺着 Epic 03 Retrospective 留下的 <code>AI-E3-01</code>，用户在无本地 Windows 环境下借力 GitHub Actions 拿到 <code>.exe</code> 制品，在真实 Windows 10 Pro（360 杀毒）与 Apple Silicon macOS 上实测，连续攻克：CI Runner 抖动、360 误报（补 PE 元数据 + 申请 SignPath Foundation）、Windows <code>WebView2 PrintToPdf</code> 补齐（发布 <code>v0.1.0</code>）、macOS 终端黑框 + Gatekeeper <code>xattr -cr</code> + 3 套图标选型（发布 <code>v1.0.0</code>），以及预览区外链点击拉起系统浏览器（发布 <code>v1.0.1</code>）。
+          </p>
+        </div>
+
+        <div class="gallery-3">
+          <div class="gallery-item"><img src="assets/journey/06-icon-option-a.jpg" alt="图标候选方案 A" data-zoom /><div class="label">方案 A · 极客霓虹猫</div></div>
+          <div class="gallery-item"><img src="assets/journey/06-icon-option-b.jpg" alt="图标候选方案 B" data-zoom /><div class="label">方案 B · 棱镜几何猫</div></div>
+          <div class="gallery-item selected"><img src="assets/journey/06-icon-option-c.jpg" alt="图标候选方案 C（最终中选）" data-zoom /><div class="label">✓ 方案 C（最终中选应用）</div></div>
+        </div>
+
+        <div class="dialogue-panel">
+          <div class="dialogue-panel-head">
+            <span class="block-label is-dialogue">💬 人机交互实录 · CI/CD、Windows 10 实测与 v1.0.1 全程</span>
+            <div class="conv-meta"><span>CONV 7300733e · 1e555c35 · 6c4d6fbd</span><span class="skill-pill">GitHub Actions</span><span class="skill-pill">Release</span></div>
+          </div>
+          <div class="dialogue-body">
+            <div class="turn-card">
+              <div class="turn-header"><span class="turn-num">CI 搭建 → Win10 实测 v0.1.0 → macOS v1.0.0 → 外链修复 v1.0.1</span><span>12-14 ~ 12-16 CST</span></div>
+              <div class="msg-row user-msg">
+                <div class="speaker-tag user">USER 原话</div>
+                <div class="msg-text">“我没有 Windows 开发机不想本地配 Rust” → 建立公开仓库 <code>BMAD V7 Markdown Cat</code> 跑通 Actions → Windows 10 实测反馈 360 杀毒隔离与 PDF 不支持 → 修复并实测通过后<strong>“请先发布 v0.1.0 版本”</strong> → 提交 SignPath Foundation 申请（次日被拒因项目太新） → 完善 README 与图标发布 v1.0.0 → 反馈 macOS Gatekeeper 拦截、弹终端黑框、图标不够醒目 → 选中<strong>方案 C</strong> 并打包 <code>Markdown Cat.app</code> → 最后反馈<strong>“点击 markdown 文件中的超链接无响应”</strong>，修复并发布 <code>v1.0.1</code>。</div>
+              </div>
+              <div class="msg-row lock-msg">
+                <div class="speaker-tag lock">✅ v1.0.1 全平台正式收官</div>
+                <div class="msg-text"><code>AI-E3-01</code> 彻底清零，macOS <code>Markdown Cat.app</code> 与 Windows <code>markdown-cat.exe</code> 均实现免安装离线运行与原生导出。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAKEAWAYS -->
+      <section class="phase-section" id="takeaways">
+        <div class="phase-header">
+          <div class="phase-badges">
+            <span class="badge badge-bmad">新人避坑与方法论沉淀</span>
+            <span class="badge badge-ok">100% 实证复盘</span>
+          </div>
+        </div>
+        <h2>给零基础读者的 5 条 BMAD V7 × Agile 实战心得</h2>
+        <div class="summary-block">
+          <div class="block-banner">
+            <span class="block-label is-summary">🧠 AI 总结 · 从 25 轮对话 + 12 轮推演 + 3 次回顾提炼的核心经验</span>
+            <span class="block-sub">可直接复用到你的下一个项目</span>
+          </div>
+          <ol>
+            <li><strong>先收敛，再编码</strong>：头脑风暴的 MoSCoW、PRD 的 <code>OKR + INV</code>、架构的 <code>AD-1..6</code>，让后续 30+ 次提交始终围绕同一主干演进。</li>
+            <li><strong>用 <code>bmad-advanced-elicitation</code> 把“事后修 Bug”变成“事前扫雷”</strong>：36 个独立冷读视角在写代码前就发现了 75 条并发、安全与交互漏洞并给出精确方案。</li>
+            <li><strong>用 <code>bmad-retrospective</code> 守住 Agile 质量底线</strong>：每次 Epic 结束强制跑证据追踪、文件膨胀审计、跨 Story 三视角审查与上期 Action Item 跟进，绝不让跨模块 Bug 和技术债失控。</li>
+            <li><strong>不懂代码也能主导工程，关键是做“选择与体验把关”</strong>：BMAD 会把复杂选型翻译成 A/B 选项与 HTML 小样，而人类在实机点验中发现的体验问题（<code>NSOpenPanel</code> 卡死、<code>/</code> 遮挡、25mm Word 边距、360 误报）同样不可或缺。</li>
+            <li><strong>诚实记录开放项并用 CI 闭环</strong>：Epic 03 回顾不掩饰“缺 Windows 实测（<code>AI-E3-01</code>）”，而是将其转化为 GitHub Actions 与 <code>v0.1.0 → v1.0.1</code> 的清晰路线图。</li>
+          </ol>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <footer>
+    Markdown Cat · BMAD Method V7 (7.2.1) 完整交互、深度推演与敏捷回顾手册 · 2026-12-13 ~ 2026-12-16
+  </footer>
+
+  <div class="lightbox" id="lightbox">
+    <img id="lightboxImg" src="" alt="" />
+    <div class="lightbox-cap" id="lightboxCap"></div>
+  </div>
+
+  <script>
+    const progressEl = document.getElementById('scrollProgress');
+    const navLinks = Array.from(document.querySelectorAll('.nav-link'));
+    const sections = navLinks.map(link => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+
+    function updateScroll() {
+      const scrollTop = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = docHeight > 0 ? Math.min(100, (scrollTop / docHeight) * 100) : 0;
+      progressEl.style.width = pct + '%';
+
+      let currentId = sections[0]?.id;
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= 160) currentId = sec.id;
+      }
+      navLinks.forEach(link => {
+        link.classList.toggle('active', link.getAttribute('href') === '#' + currentId);
+      });
+    }
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    updateScroll();
+
+    const modeBtns = Array.from(document.querySelectorAll('.filter-btn[data-mode]'));
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const mode = btn.dataset.mode;
+        document.body.classList.remove('mode-summary', 'mode-dialogue');
+        if (mode === 'summary') document.body.classList.add('mode-summary');
+        if (mode === 'dialogue') document.body.classList.add('mode-dialogue');
+      });
+    });
+
+    const toggleAllBtn = document.getElementById('toggleAllDetails');
+    let allOpen = false;
+    toggleAllBtn.addEventListener('click', () => {
+      allOpen = !allOpen;
+      document.querySelectorAll('details').forEach(d => { d.open = allOpen; });
+      toggleAllBtn.textContent = allOpen ? '📁 收起全部折叠' : '📂 展开全部折叠';
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    const searchCount = document.getElementById('searchCount');
+    const searchableBlocks = Array.from(document.querySelectorAll('.phase-section'));
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) {
+        searchableBlocks.forEach(sec => sec.classList.remove('search-hidden'));
+        document.querySelectorAll('.turn-card, .summary-block').forEach(el => el.classList.remove('search-hidden'));
+        searchCount.textContent = '全部显示';
+        return;
+      }
+      let matchedTurns = 0;
+      searchableBlocks.forEach(sec => {
+        const cards = Array.from(sec.querySelectorAll('.turn-card, .summary-block'));
+        let secHit = false;
+        if (cards.length === 0) {
+          secHit = sec.textContent.toLowerCase().includes(q);
+        } else {
+          cards.forEach(card => {
+            const hit = card.textContent.toLowerCase().includes(q);
+            card.classList.toggle('search-hidden', !hit);
+            if (hit) { secHit = true; matchedTurns++; }
+          });
+        }
+        sec.classList.toggle('search-hidden', !secHit);
+      });
+      searchCount.textContent = matchedTurns > 0 ? `命中 ${matchedTurns} 个内容块` : '无匹配结果';
+    });
+
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCap = document.getElementById('lightboxCap');
+    document.querySelectorAll('img[data-zoom]').forEach(img => {
+      img.addEventListener('click', () => {
+        lightboxImg.src = img.src;
+        lightboxCap.textContent = img.alt + '（点击任意处关闭）';
+        lightbox.classList.add('open');
+      });
+    });
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lightbox.classList.remove('open'); });
+  </script>
+</body>
+</html>
