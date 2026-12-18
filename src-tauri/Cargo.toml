@@ -1,6 +1,6 @@
 [package]
 name = "markdown-cat"
-version = "1.0.1"
+version = "1.1.0"
 description = "Portable offline dual-pane Markdown editor"
 authors = ["Markdown Cat"]
 license = "MIT"
