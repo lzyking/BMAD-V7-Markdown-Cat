@@ -1,4 +1,4 @@
-import { EditorState, Prec, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
 import {
   EditorView,
   highlightActiveLine,
@@ -12,6 +12,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } 
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
+import { t } from "../i18n";
 
 export type SlashNavigationKey = "ArrowUp" | "ArrowDown" | "Enter" | "Escape";
 
@@ -36,6 +37,7 @@ export interface MarkdownEditorController {
     insert: string,
     selection?: { anchor: number; head?: number }
   ): void;
+  setPlaceholder(text: string): void;
   focus(): void;
   destroy(): void;
 }
@@ -103,6 +105,7 @@ export function createMarkdownEditor(
   options: MarkdownEditorOptions
 ): MarkdownEditorController {
   container.innerHTML = "";
+  const placeholderCompartment = new Compartment();
 
   const extensions = [
     lineNumbers(),
@@ -113,7 +116,7 @@ export function createMarkdownEditor(
     syntaxHighlighting(mcHighlightStyle),
     EditorView.lineWrapping,
     mcEditorTheme,
-    placeholder(options.placeholderText ?? "开始写作…"),
+    placeholderCompartment.of(placeholder(options.placeholderText ?? t("editor.placeholder"))),
     Prec.highest(
       keymap.of([
         {
@@ -211,6 +214,11 @@ export function createMarkdownEditor(
           ? { anchor: selection.anchor, head: selection.head ?? selection.anchor }
           : { anchor: from + insert.length },
         annotations: isolateHistory.of("full"),
+      });
+    },
+    setPlaceholder: (text: string) => {
+      view.dispatch({
+        effects: placeholderCompartment.reconfigure(placeholder(text)),
       });
     },
     focus: () => view.focus(),

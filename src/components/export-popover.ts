@@ -1,3 +1,5 @@
+import { t, type TranslationKey } from "../i18n";
+
 export type ExportFormat = "html" | "pdf";
 
 export interface ExportPopoverOptions {
@@ -9,28 +11,29 @@ export interface ExportPopoverController {
   toggle(triggerEl?: HTMLElement): void;
   close(restoreFocus?: boolean): void;
   isOpen(): boolean;
+  refreshLocale(): void;
   destroy(): void;
 }
 
 interface ExportOptionMeta {
   format: ExportFormat;
-  label: string;
+  labelKey: TranslationKey;
   extLabel: string;
-  desc: string;
+  descKey: TranslationKey;
 }
 
 const EXPORT_OPTIONS: ExportOptionMeta[] = [
   {
     format: "html",
-    label: "导出为 HTML",
+    labelKey: "export.htmlLabel",
     extLabel: ".html",
-    desc: "自包含单文件（内联图片）",
+    descKey: "export.htmlDesc",
   },
   {
     format: "pdf",
-    label: "导出为 PDF",
+    labelKey: "export.pdfLabel",
     extLabel: ".pdf",
-    desc: "浅色纸面样式打印",
+    descKey: "export.pdfDesc",
   },
 ];
 
@@ -46,11 +49,11 @@ export function createExportPopover(
   popover.className = "export-popover";
   popover.id = "exportPopover";
   popover.setAttribute("role", "menu");
-  popover.setAttribute("aria-label", "导出文档");
+  popover.setAttribute("aria-label", t("export.ariaLabel"));
 
   const header = document.createElement("div");
   header.className = "export-popover-header";
-  header.textContent = "导出当前文档";
+  header.textContent = t("export.header");
   popover.appendChild(header);
 
   const optionEls: HTMLButtonElement[] = EXPORT_OPTIONS.map((item) => {
@@ -61,8 +64,8 @@ export function createExportPopover(
     btn.setAttribute("role", "menuitem");
     btn.innerHTML = `
       <span class="export-option-main">
-        <span class="export-option-title">${item.label}</span>
-        <span class="export-option-desc">${item.desc}</span>
+        <span class="export-option-title">${t(item.labelKey)}</span>
+        <span class="export-option-desc">${t(item.descKey)}</span>
       </span>
       <span class="export-option-ext">${item.extLabel}</span>
     `;
@@ -176,10 +179,24 @@ export function createExportPopover(
 
   syncOptionStates(false);
 
+  const refreshLocale = () => {
+    popover.setAttribute("aria-label", t("export.ariaLabel"));
+    header.textContent = t("export.header");
+    optionEls.forEach((btn, idx) => {
+      const meta = EXPORT_OPTIONS[idx];
+      if (!meta) return;
+      const titleEl = btn.querySelector(".export-option-title");
+      const descEl = btn.querySelector(".export-option-desc");
+      if (titleEl) titleEl.textContent = t(meta.labelKey);
+      if (descEl) descEl.textContent = t(meta.descKey);
+    });
+  };
+
   return {
     toggle,
     close,
     isOpen: () => open,
+    refreshLocale,
     destroy: () => {
       popover.removeEventListener("keydown", handlePopoverKeyDown);
       document.removeEventListener("click", handleDocumentClick);

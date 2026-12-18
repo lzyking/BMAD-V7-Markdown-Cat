@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { indentMore, undo } from "@codemirror/commands";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCALE_STORAGE_KEY, setLocale } from "./i18n";
 
 const IS_CI = Boolean((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.CI);
 const PERF_BUDGET_MS = IS_CI ? 250 : 30;
@@ -102,7 +103,15 @@ function makeClient(overrides: Partial<HostIpcClient> = {}): HostIpcClient {
   };
 }
 
+beforeEach(() => {
+  localStorage.clear();
+  vi.spyOn(navigator, "language", "get").mockReturnValue("zh-CN");
+  setLocale("zh-CN", { persistCache: false, notify: false });
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
@@ -2333,5 +2342,150 @@ describe("topbar self-contained HTML and light-paper PDF export (E03-REQ-09..12)
       document.title = prevDocTitle;
       runtime.destroy();
     }
+  });
+});
+
+describe("multi-language switcher (zh-CN / en-US)", () => {
+  it("ML-01: detects en-US on unconfigured cold start when navigator.language is en-GB", async () => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue("en-GB");
+    const root = makeRoot();
+    const client = makeClient({
+      initWorkspace: vi.fn().mockResolvedValue({
+        config: null,
+        default_dir: "/Users/alice/Documents/MarkdownCat",
+        is_dir_valid: false,
+        validation_error: null,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(root.querySelector("#pathModalTitle")!.textContent).toBe("Choose Storage Folder");
+    expect(root.querySelector("#confirmPathBtn")!.textContent).toBe("Confirm & Start Writing");
+    expect(root.querySelector("#newBtn")!.textContent).toBe("+ New");
+    expect(root.querySelector("#localeLabel")!.textContent).toBe("English");
+    runtime.destroy();
+  });
+
+  it("ML-02: switches language in PathModal pre-onboarding, caches in localStorage, and syncs on confirm", async () => {
+    const root = makeRoot();
+    const updateLocale = vi.fn().mockResolvedValue("en-US");
+    const client = makeClient({
+      initWorkspace: vi.fn().mockResolvedValue({
+        config: null,
+        default_dir: "/Users/alice/Documents/MarkdownCat",
+        is_dir_valid: false,
+        validation_error: null,
+      }),
+      validateAndSaveStorageDir: vi.fn().mockResolvedValue({
+        version: 1,
+        storage_dir: "/Users/alice/Documents/MarkdownCat",
+        split_ratio: 0.5,
+      }),
+      updateLocale,
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+    expect(root.querySelector("#pathModalTitle")!.textContent).toBe("请选择文档存储文件夹");
+
+    root.querySelector<HTMLButtonElement>("#pmLangEnBtn")!.click();
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("en-US");
+    expect(root.querySelector("#pathModalTitle")!.textContent).toBe("Choose Storage Folder");
+    expect(root.querySelector("#confirmPathBtn")!.textContent).toBe("Confirm & Start Writing");
+    expect(updateLocale).not.toHaveBeenCalled();
+
+    root.querySelector<HTMLButtonElement>("#confirmPathBtn")!.click();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(updateLocale).toHaveBeenCalledWith("en-US");
+    expect(root.querySelector("#statusStorageDir")!.textContent).toBe(
+      "Storage: /Users/alice/Documents/MarkdownCat"
+    );
+    runtime.destroy();
+  });
+
+  it("ML-03: live switches zh-CN -> en-US preserving editor content and undo history, and shows localized warning on persistence failure", async () => {
+    const root = makeRoot();
+    const updateLocale = vi.fn().mockResolvedValue("en-US");
+    const client = makeClient({ updateLocale });
+    const runtime = await bootstrapWorkspace(root, client);
+    const view = runtime.editor!.view;
+
+    // Verify initial placeholder before typing
+    expect(root.querySelector(".cm-placeholder")?.textContent).toBe("开始写作…");
+
+    // Type text and verify initial zh-CN UI
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: "Hello world" },
+      selection: { anchor: 11 },
+      userEvent: "input.type",
+    });
+    expect(root.querySelector("#wordCountLabel")!.textContent).toBe("2 字 · 11 字符");
+
+    // Open statusbar locale popover and switch to English
+    const localeBtn = root.querySelector<HTMLButtonElement>("#localeBtn")!;
+    localeBtn.click();
+    const localePopover = root.querySelector<HTMLElement>("#localePopover")!;
+    expect(localePopover.classList.contains("open")).toBe(true);
+
+    const enOption = localePopover.querySelector<HTMLButtonElement>('[data-locale-id="en-US"]')!;
+    enOption.click();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(updateLocale).toHaveBeenCalledWith("en-US");
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(root.querySelector("#newBtn")!.textContent).toBe("+ New");
+    expect(root.querySelector("#historyBtn")!.textContent).toBe("History");
+    expect(root.querySelector("#wordCountLabel")!.textContent).toBe("2 words · 11 chars");
+    expect(root.querySelector("#syncLabel")!.textContent).toBe("Sync Scroll: On");
+    expect(root.querySelector("#localeLabel")!.textContent).toBe("English");
+
+    // Verify slash commands updated to English and still match bilingual keywords
+    runtime.editor!.replaceRange(11, 11, "\n/", { anchor: 13 });
+    const slashText = root.querySelector("#slashList")!.textContent ?? "";
+    expect(slashText).toContain("Heading 1");
+    expect(slashText).toContain("Table");
+
+    // Verify undo history is intact across locale switch and placeholder updated live
+    undo(view);
+    expect(runtime.editor!.getValue()).toBe("Hello world");
+    undo(view);
+    expect(runtime.editor!.getValue()).toBe("");
+    expect(root.querySelector(".cm-placeholder")?.textContent).toBe("Start writing…");
+
+    // Verify updateLocale failure shows localized save-pill warning
+    updateLocale.mockRejectedValueOnce(new Error("disk read-only"));
+    localeBtn.click();
+    localePopover.querySelector<HTMLButtonElement>('[data-locale-id="zh-CN"]')!.click();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(root.querySelector("#saveText")!.textContent).toBe("保存失败：语言配置未落盘");
+    expect(root.querySelector("#savePill")!.classList.contains("failed")).toBe(true);
+
+    runtime.destroy();
+  });
+
+  it("ML-05: normalizes invalid config.locale cleanly to navigator.language fallback", async () => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
+    const root = makeRoot();
+    const client = makeClient({
+      initWorkspace: vi.fn().mockResolvedValue({
+        config: {
+          version: 1,
+          storage_dir: "/Users/alice/Documents/MarkdownCat",
+          split_ratio: 0.5,
+          theme: "obsidian",
+          locale: "fr-FR",
+        },
+        default_dir: "/Users/alice/Documents/MarkdownCat",
+        is_dir_valid: true,
+        validation_error: null,
+      }),
+    });
+
+    const runtime = await bootstrapWorkspace(root, client);
+    expect(document.documentElement.lang).toBe("en-US");
+    expect(root.querySelector("#localeLabel")!.textContent).toBe("English");
+    runtime.destroy();
   });
 });

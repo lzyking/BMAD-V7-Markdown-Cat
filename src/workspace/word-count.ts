@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export interface WordCountResult {
   words: number;
   chars: number;
@@ -57,5 +59,5 @@ export function countWordsAndChars(text: string): WordCountResult {
 }
 
 export function formatWordCount(result: WordCountResult): string {
-  return `${result.words} 字 · ${result.chars} 字符`;
+  return t("status.wordCount", { words: result.words, chars: result.chars });
 }

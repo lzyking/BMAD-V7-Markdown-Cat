@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import MarkdownIt from "markdown-it";
+import { t } from "../i18n";
 
 const ALLOWED_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
 const ALLOWED_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i;
@@ -232,7 +233,9 @@ pdfMarkdownIt.renderer.rules.image = (tokens, idx, options, env, self) => {
 
   const fallbackHtml = () => {
     const label = altText || rawSrc || "image";
-    return `<span class="print-img-fallback">[图片不可用: ${escapePrintHtmlText(label)}]</span>`;
+    return `<span class="print-img-fallback">${t("image.unavailableFallback", {
+      label: escapePrintHtmlText(label),
+    })}</span>`;
   };
 
   if (!rawSrc || pdfEnv?.isIssueAsset?.(rawSrc)) {

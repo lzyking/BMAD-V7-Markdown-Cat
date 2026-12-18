@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export type ToastVariant = "info" | "warn" | "error";
 
 export interface ToastController {
@@ -45,7 +47,7 @@ export function createToastContainer(parent: HTMLElement): ToastController {
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "toast-close";
-    closeBtn.setAttribute("aria-label", "关闭提示");
+    closeBtn.setAttribute("aria-label", t("toast.closeAria"));
     closeBtn.textContent = "×";
     closeBtn.addEventListener("click", () => removeToast(item));
 

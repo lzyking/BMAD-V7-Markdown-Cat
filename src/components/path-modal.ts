@@ -1,5 +1,5 @@
+import { formatLocalizedError, getLocale, setLocale, t, type LocaleId } from "../i18n";
 import {
-  formatErrorMessage,
   type HostIpcClient,
   type StorageConfig,
 } from "../ipc/client";
@@ -16,6 +16,7 @@ export interface PathModalOptions {
 export interface PathModalOpenOptions {
   cancellable?: boolean;
   confirmLabel?: string;
+  confirmMode?: "default" | "switch" | "recovery";
   onCancel?: () => void;
 }
 
@@ -23,6 +24,7 @@ export interface PathModalController {
   open(initialPath: string, initialError?: string | null, openOptions?: PathModalOpenOptions): void;
   close(): void;
   isOpen(): boolean;
+  refreshLocale(): void;
   destroy(): void;
 }
 
@@ -50,24 +52,35 @@ export function createPathModal(
 
   scrim.innerHTML = `
     <div class="path-modal">
-      <div class="pm-title" id="pathModalTitle">请选择文档存储文件夹</div>
-      <p class="pm-desc">
-        Markdown Cat 需要一个可写的本地文件夹来保存自动命名的 <code>.md</code> 文档，配置仅保存在用户目录 <code>${configPathHint}</code>。
+      <div class="pm-header">
+        <div class="pm-title" id="pathModalTitle">${t("pathModal.title")}</div>
+        <div class="pm-lang-toggle" role="group" aria-label="${t("status.languageAria")}">
+          <button type="button" class="pm-lang-btn" id="pmLangZhBtn" data-locale-toggle="zh-CN">中</button>
+          <button type="button" class="pm-lang-btn" id="pmLangEnBtn" data-locale-toggle="en-US">EN</button>
+        </div>
+      </div>
+      <p class="pm-desc" id="pathModalDesc">
+        ${t("pathModal.desc", { configPath: configPathHint })}
       </p>
       <div class="pm-path-row">
         <div class="pm-path" id="pmPathValue"></div>
-        <button type="button" class="btn-sec" id="browsePathBtn">选择文件夹…</button>
+        <button type="button" class="btn-sec" id="browsePathBtn">${t("pathModal.browse")}</button>
       </div>
       <div class="pm-error" id="pmError" role="alert"></div>
       <div class="pm-actions">
-        <button type="button" class="btn-sec" id="cancelPathBtn" hidden>取消</button>
-        <button type="button" class="btn-pri" id="confirmPathBtn">确认并开始写作</button>
+        <button type="button" class="btn-sec" id="cancelPathBtn" hidden>${t("pathModal.cancel")}</button>
+        <button type="button" class="btn-pri" id="confirmPathBtn">${t("pathModal.confirmDefault")}</button>
       </div>
     </div>
   `;
 
   container.appendChild(scrim);
 
+  const titleEl = scrim.querySelector<HTMLElement>("#pathModalTitle")!;
+  const descEl = scrim.querySelector<HTMLElement>("#pathModalDesc")!;
+  const langToggleEl = scrim.querySelector<HTMLElement>(".pm-lang-toggle")!;
+  const langZhBtn = scrim.querySelector<HTMLButtonElement>("#pmLangZhBtn")!;
+  const langEnBtn = scrim.querySelector<HTMLButtonElement>("#pmLangEnBtn")!;
   const pathEl = scrim.querySelector<HTMLElement>("#pmPathValue")!;
   const errorEl = scrim.querySelector<HTMLElement>("#pmError")!;
   const browseBtn = scrim.querySelector<HTMLButtonElement>("#browsePathBtn")!;
@@ -78,6 +91,41 @@ export function createPathModal(
   let busy = false;
   let isCancellable = Boolean(options.cancellable);
   let activeOnCancel = options.onCancel;
+  let activeConfirmMode: "default" | "switch" | "recovery" = "default";
+  let customConfirmLabel: string | undefined;
+
+  const getConfirmLabel = (): string => {
+    if (customConfirmLabel) return customConfirmLabel;
+    if (activeConfirmMode === "switch") return t("pathModal.confirmSwitch");
+    if (activeConfirmMode === "recovery") return t("pathModal.confirmRecovery");
+    return t("pathModal.confirmDefault");
+  };
+
+  const syncLangButtons = (locale: LocaleId = getLocale()) => {
+    langZhBtn.classList.toggle("active", locale === "zh-CN");
+    langZhBtn.setAttribute("aria-pressed", String(locale === "zh-CN"));
+    langEnBtn.classList.toggle("active", locale === "en-US");
+    langEnBtn.setAttribute("aria-pressed", String(locale === "en-US"));
+  };
+
+  const refreshLocale = () => {
+    titleEl.textContent = t("pathModal.title");
+    descEl.innerHTML = t("pathModal.desc", { configPath: configPathHint });
+    langToggleEl.setAttribute("aria-label", t("status.languageAria"));
+    browseBtn.textContent = t("pathModal.browse");
+    cancelBtn.textContent = t("pathModal.cancel");
+    confirmBtn.textContent = getConfirmLabel();
+    syncLangButtons();
+  };
+
+  syncLangButtons();
+
+  langZhBtn.addEventListener("click", () => {
+    setLocale("zh-CN");
+  });
+  langEnBtn.addEventListener("click", () => {
+    setLocale("en-US");
+  });
 
   const setError = (msg: string | null | undefined) => {
     if (msg && msg.trim().length > 0) {
@@ -106,8 +154,10 @@ export function createPathModal(
     pathEl.title = initialPath;
     isCancellable = openOptions?.cancellable ?? Boolean(options.cancellable);
     activeOnCancel = openOptions?.onCancel ?? options.onCancel;
+    activeConfirmMode = openOptions?.confirmMode ?? "default";
+    customConfirmLabel = openOptions?.confirmLabel;
     cancelBtn.hidden = !isCancellable;
-    confirmBtn.textContent = openOptions?.confirmLabel ?? "确认并开始写作";
+    confirmBtn.textContent = getConfirmLabel();
     setError(initialError);
     scrim.classList.add("open");
     confirmBtn.focus();
@@ -145,7 +195,7 @@ export function createPathModal(
         setError(null);
       }
     } catch (err) {
-      setError(formatErrorMessage(err));
+      setError(formatLocalizedError(err));
     } finally {
       setBusy(false);
     }
@@ -160,7 +210,7 @@ export function createPathModal(
       await options.onConfirmed(saved);
       close();
     } catch (err) {
-      setError(formatErrorMessage(err));
+      setError(formatLocalizedError(err));
     } finally {
       setBusy(false);
     }
@@ -178,6 +228,7 @@ export function createPathModal(
     open,
     close,
     isOpen: () => scrim.classList.contains("open"),
+    refreshLocale,
     destroy: () => scrim.remove(),
   };
 }

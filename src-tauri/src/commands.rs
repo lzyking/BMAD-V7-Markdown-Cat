@@ -17,7 +17,8 @@ use crate::assets::{
 use crate::config::{
     allocate_blank_filename_in, canonicalize_display_path, default_config_path, expand_tilde,
     init_workspace_at, list_documents_in, read_config_file, read_document_in, resolve_home_dir,
-    save_document_in, update_split_ratio_at, update_theme_at, validate_and_save_storage_dir_at,
+    save_document_in, update_locale_at, update_split_ratio_at, update_theme_at,
+    validate_and_save_storage_dir_at,
     DocumentContent, DocumentListItem, DocumentTarget, SaveResult, StorageConfig,
     WorkspaceInitPayload,
 };
@@ -131,6 +132,13 @@ pub fn update_theme(theme: String) -> Result<String, AppError> {
     let home_dir = resolve_home_dir()?;
     let config_path = default_config_path(&home_dir);
     update_theme_at(&config_path, &theme)
+}
+
+#[tauri::command]
+pub fn update_locale(locale: String) -> Result<String, AppError> {
+    let home_dir = resolve_home_dir()?;
+    let config_path = default_config_path(&home_dir);
+    update_locale_at(&config_path, &locale)
 }
 
 #[tauri::command]
