@@ -11,7 +11,8 @@ use commands::{
     allocate_blank_filename, check_assets_for_export, export_html, export_pdf,
     import_image_from_bytes, import_image_from_path, init_workspace, list_documents,
     open_external_url, pick_image_file, pick_storage_dir, read_document, report_ui_ready,
-    save_document, update_split_ratio, update_theme, validate_and_save_storage_dir, StartupState,
+    save_document, update_locale, update_split_ratio, update_theme, validate_and_save_storage_dir,
+    StartupState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,6 +26,7 @@ pub fn run(t0: Instant) {
             pick_storage_dir,
             update_split_ratio,
             update_theme,
+            update_locale,
             allocate_blank_filename,
             save_document,
             list_documents,

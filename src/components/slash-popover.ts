@@ -1,4 +1,5 @@
-import type { SlashCommand } from "../workspace/slash-commands";
+import { t } from "../i18n";
+import { getSlashCommands, type SlashCommand } from "../workspace/slash-commands";
 
 export interface SlashAnchorCoords {
   top: number;
@@ -32,6 +33,7 @@ export interface SlashPopoverController {
   moveSelection(delta: 1 | -1): void;
   confirmSelection(): boolean;
   getActiveCommand(): SlashCommand | null;
+  refreshLocale(): void;
   destroy(): void;
 }
 
@@ -80,11 +82,11 @@ export function createSlashPopover(
   popover.className = "slash-popover";
   popover.id = "slashPopover";
   popover.setAttribute("role", "listbox");
-  popover.setAttribute("aria-label", "Markdown 快捷语法");
+  popover.setAttribute("aria-label", t("slash.ariaLabel"));
 
   const headerEl = document.createElement("div");
   headerEl.className = "slash-header";
-  headerEl.textContent = "插入语法";
+  headerEl.textContent = t("slash.header");
 
   const listEl = document.createElement("div");
   listEl.className = "slash-list";
@@ -93,7 +95,7 @@ export function createSlashPopover(
   const footerEl = document.createElement("div");
   footerEl.className = "slash-footer";
   footerEl.id = "slashCloseFooter";
-  footerEl.innerHTML = `<span>关闭菜单</span><span class="slash-hint">esc</span>`;
+  footerEl.innerHTML = `<span>${t("slash.closeFooter")}</span><span class="slash-hint">esc</span>`;
 
   popover.appendChild(headerEl);
   popover.appendChild(listEl);
@@ -174,7 +176,7 @@ export function createSlashPopover(
     if (commands.length === 0) {
       const emptyEl = document.createElement("div");
       emptyEl.className = "slash-empty";
-      emptyEl.textContent = "无匹配语法，继续输入将关闭";
+      emptyEl.textContent = t("slash.empty");
       listEl.appendChild(emptyEl);
       return;
     }
@@ -296,6 +298,17 @@ export function createSlashPopover(
     getActiveCommand: () => {
       if (!open || commands.length === 0) return null;
       return commands[activeIndex] ?? null;
+    },
+    refreshLocale: () => {
+      popover.setAttribute("aria-label", t("slash.ariaLabel"));
+      headerEl.textContent = t("slash.header");
+      footerEl.innerHTML = `<span>${t("slash.closeFooter")}</span><span class="slash-hint">esc</span>`;
+      if (open) {
+        const freshById = new Map(getSlashCommands().map((cmd) => [cmd.id, cmd]));
+        commands = commands.map((cmd) => freshById.get(cmd.id) ?? cmd);
+        renderList();
+        positionPopover();
+      }
     },
     destroy: () => {
       close();

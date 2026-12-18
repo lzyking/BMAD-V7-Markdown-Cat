@@ -1,5 +1,5 @@
+import { formatLocalizedError, getLocale, t, type LocaleId } from "../i18n";
 import {
-  formatErrorMessage,
   type DocumentListItem,
   type HostIpcClient,
 } from "../ipc/client";
@@ -14,19 +14,24 @@ export interface HistoryModalController {
   open(): Promise<void>;
   close(): void;
   isOpen(): boolean;
+  refreshLocale(): void;
   destroy(): void;
 }
 
-export function formatRelativeTime(mtimeMs: number, nowMs: number = Date.now()): string {
+export function formatRelativeTime(
+  mtimeMs: number,
+  nowMs: number = Date.now(),
+  locale: LocaleId = getLocale()
+): string {
   const diff = nowMs - mtimeMs;
   if (diff <= 0 || diff < 60_000) {
-    return "刚刚";
+    return t("history.timeJustNow", undefined, locale);
   }
   if (diff < 3_600_000) {
-    return `${Math.floor(diff / 60_000)} 分钟前`;
+    return t("history.timeMinutesAgo", { n: Math.floor(diff / 60_000) }, locale);
   }
   if (diff < 86_400_000) {
-    return `${Math.floor(diff / 3_600_000)} 小时前`;
+    return t("history.timeHoursAgo", { n: Math.floor(diff / 3_600_000) }, locale);
   }
 
   const date = new Date(mtimeMs);
@@ -41,11 +46,11 @@ export function formatRelativeTime(mtimeMs: number, nowMs: number = Date.now()):
   ) {
     const hh = String(date.getHours()).padStart(2, "0");
     const mm = String(date.getMinutes()).padStart(2, "0");
-    return `昨天 ${hh}:${mm}`;
+    return t("history.timeYesterday", { hh, mm }, locale);
   }
 
   if (diff < 7 * 86_400_000) {
-    return `${Math.floor(diff / 86_400_000)} 天前`;
+    return t("history.timeDaysAgo", { n: Math.floor(diff / 86_400_000) }, locale);
   }
 
   const yyyy = date.getFullYear();
@@ -63,7 +68,7 @@ export function createHistoryModal(
   scrim.id = "historyScrim";
   scrim.setAttribute("role", "dialog");
   scrim.setAttribute("aria-modal", "true");
-  scrim.setAttribute("aria-label", "打开历史文档");
+  scrim.setAttribute("aria-label", t("history.ariaLabel"));
 
   const dialog = document.createElement("div");
   dialog.className = "history-modal";
@@ -75,7 +80,7 @@ export function createHistoryModal(
   searchInput.className = "history-search-input";
   searchInput.id = "historySearchInput";
   searchInput.type = "text";
-  searchInput.placeholder = "搜索历史 .md 文件名…";
+  searchInput.placeholder = t("history.searchPlaceholder");
   searchInput.autocomplete = "off";
   searchInput.spellcheck = false;
   searchWrap.appendChild(searchInput);
@@ -93,9 +98,9 @@ export function createHistoryModal(
   const footer = document.createElement("div");
   footer.className = "history-footer";
   const hintLeft = document.createElement("span");
-  hintLeft.textContent = "↑↓ 选择 · Enter 打开 · Esc 关闭";
+  hintLeft.textContent = t("history.hintLeft");
   const hintRight = document.createElement("span");
-  hintRight.textContent = "按最近修改时间倒序";
+  hintRight.textContent = t("history.hintRight");
   footer.append(hintLeft, hintRight);
 
   dialog.append(searchWrap, errorBanner, listEl, footer);
@@ -140,7 +145,7 @@ export function createHistoryModal(
     if (isLoading) {
       const loadingEl = document.createElement("div");
       loadingEl.className = "history-empty";
-      loadingEl.textContent = "正在加载历史文档…";
+      loadingEl.textContent = t("history.loading");
       listEl.appendChild(loadingEl);
       return;
     }
@@ -149,8 +154,7 @@ export function createHistoryModal(
       if (!errorBanner.classList.contains("visible")) {
         const emptyEl = document.createElement("div");
         emptyEl.className = "history-empty";
-        emptyEl.textContent =
-          "当前存储目录还没有历史笔记，开始写作后会自动保存在这里";
+        emptyEl.textContent = t("history.emptyDir");
         listEl.appendChild(emptyEl);
       }
       return;
@@ -161,13 +165,13 @@ export function createHistoryModal(
       emptyEl.className = "history-empty";
 
       const msgEl = document.createElement("div");
-      msgEl.textContent = `未找到匹配「${searchInput.value.trim()}」的文档`;
+      msgEl.textContent = t("history.emptySearch", { query: searchInput.value.trim() });
 
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.className = "btn-sec history-clear-btn";
       clearBtn.id = "historyClearSearchBtn";
-      clearBtn.textContent = "清空搜索";
+      clearBtn.textContent = t("history.clearSearch");
       clearBtn.addEventListener("click", () => {
         searchInput.value = "";
         applyFilter();
@@ -242,7 +246,7 @@ export function createHistoryModal(
       }
     } catch (err) {
       if (!destroyed) {
-        setError(formatErrorMessage(err));
+        setError(formatLocalizedError(err));
       }
     } finally {
       isSelecting = false;
@@ -280,7 +284,7 @@ export function createHistoryModal(
       isLoading = false;
       allItems = [];
       filteredItems = [];
-      setError(formatErrorMessage(err));
+      setError(formatLocalizedError(err));
       renderList();
     }
   };
@@ -339,10 +343,21 @@ export function createHistoryModal(
   scrim.addEventListener("keydown", handleKeyDown);
   scrim.addEventListener("click", handleScrimClick);
 
+  const refreshLocale = () => {
+    scrim.setAttribute("aria-label", t("history.ariaLabel"));
+    searchInput.placeholder = t("history.searchPlaceholder");
+    hintLeft.textContent = t("history.hintLeft");
+    hintRight.textContent = t("history.hintRight");
+    if (isOpen()) {
+      renderList();
+    }
+  };
+
   return {
     open,
     close,
     isOpen,
+    refreshLocale,
     destroy: () => {
       destroyed = true;
       loadRequestId += 1;

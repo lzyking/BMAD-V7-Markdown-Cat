@@ -20,6 +20,7 @@ pub const MAX_SPLIT_RATIO: f64 = 0.75;
 pub const DEFAULT_SPLIT_RATIO: f64 = 0.5;
 pub const CONFIG_VERSION: u32 = 1;
 pub const DEFAULT_THEME: &str = "obsidian";
+pub const DEFAULT_LOCALE: &str = "zh-CN";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StorageConfig {
@@ -390,6 +391,32 @@ pub fn update_theme_at(config_path: &Path, theme: &str) -> Result<String, AppErr
     })?;
     cfg.extra.insert(
         "theme".to_string(),
+        serde_json::Value::String(normalized.clone()),
+    );
+    write_config_atomic(config_path, &cfg)?;
+    Ok(normalized)
+}
+
+pub fn normalize_locale_id(locale: &str) -> &'static str {
+    match locale {
+        "zh-CN" => "zh-CN",
+        "en-US" => "en-US",
+        _ => DEFAULT_LOCALE,
+    }
+}
+
+pub fn update_locale_at(config_path: &Path, locale: &str) -> Result<String, AppError> {
+    let normalized = normalize_locale_id(locale).to_string();
+    let _guard = CONFIG_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+
+    let mut cfg = read_config_file(config_path)?.ok_or_else(|| {
+        AppError::new(
+            ErrorCode::CONFIG_READ_FAILED,
+            "尚未配置有效的文档存储文件夹",
+        )
+    })?;
+    cfg.extra.insert(
+        "locale".to_string(),
         serde_json::Value::String(normalized.clone()),
     );
     write_config_atomic(config_path, &cfg)?;
@@ -1327,6 +1354,53 @@ mod tests {
         fs::write(&cfg_path, "{ invalid json").unwrap();
 
         let err = update_theme_at(&cfg_path, "paper").unwrap_err();
+        assert_eq!(err.code, ErrorCode::CONFIG_READ_FAILED);
+        assert_eq!(fs::read_to_string(&cfg_path).unwrap(), "{ invalid json");
+    }
+
+    #[test]
+    fn update_locale_at_persists_valid_locale_and_preserves_other_fields() {
+        let tmp = TempDir::new().unwrap();
+        let cfg_path = default_config_path(tmp.path());
+        let notes_dir = tmp.path().join("notes");
+        fs::create_dir_all(&notes_dir).unwrap();
+
+        let mut extra = BTreeMap::new();
+        extra.insert(
+            "theme".to_string(),
+            serde_json::Value::String("obsidian".to_string()),
+        );
+        let cfg = StorageConfig {
+            version: 1,
+            storage_dir: notes_dir.to_string_lossy().into_owned(),
+            split_ratio: 0.5,
+            extra,
+        };
+        write_config_atomic(&cfg_path, &cfg).unwrap();
+
+        assert_eq!(update_locale_at(&cfg_path, "en-US").unwrap(), "en-US");
+        let raw = fs::read_to_string(&cfg_path).unwrap();
+        let val: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(val["locale"], "en-US");
+        assert_eq!(val["theme"], "obsidian");
+        assert_eq!(val["split_ratio"], 0.5);
+
+        assert_eq!(update_locale_at(&cfg_path, "fr-FR").unwrap(), "zh-CN");
+        let reloaded = read_config_file(&cfg_path).unwrap().unwrap();
+        assert_eq!(
+            reloaded.extra.get("locale").and_then(|v| v.as_str()),
+            Some("zh-CN")
+        );
+    }
+
+    #[test]
+    fn update_locale_at_does_not_overwrite_corrupted_or_missing_config() {
+        let tmp = TempDir::new().unwrap();
+        let cfg_path = default_config_path(tmp.path());
+        fs::create_dir_all(cfg_path.parent().unwrap()).unwrap();
+        fs::write(&cfg_path, "{ invalid json").unwrap();
+
+        let err = update_locale_at(&cfg_path, "en-US").unwrap_err();
         assert_eq!(err.code, ErrorCode::CONFIG_READ_FAILED);
         assert_eq!(fs::read_to_string(&cfg_path).unwrap(), "{ invalid json");
     }

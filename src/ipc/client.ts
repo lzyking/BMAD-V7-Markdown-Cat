@@ -24,6 +24,7 @@ export interface StorageConfig {
   storage_dir: string;
   split_ratio: number;
   theme?: string;
+  locale?: string;
   [key: string]: unknown;
 }
 
@@ -75,6 +76,7 @@ export interface HostIpcClient {
   pickStorageDir(): Promise<string | null>;
   updateSplitRatio(ratio: number): Promise<number>;
   updateTheme(theme: string): Promise<string>;
+  updateLocale?(locale: string): Promise<string>;
   allocateBlankFilename(): Promise<DocumentTarget>;
   saveDocument(path: string, content: string, isFirstWrite: boolean): Promise<SaveResult>;
   listDocuments(): Promise<DocumentListItem[]>;
@@ -130,6 +132,9 @@ export const ipcClient: HostIpcClient = {
   },
   updateTheme(theme: string) {
     return invoke<string>("update_theme", { theme });
+  },
+  updateLocale(locale: string) {
+    return invoke<string>("update_locale", { locale });
   },
   allocateBlankFilename() {
     return invoke<DocumentTarget>("allocate_blank_filename");

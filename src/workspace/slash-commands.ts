@@ -1,3 +1,5 @@
+import { getLocale, t, type LocaleId, type TranslationKey } from "../i18n";
+
 export interface SlashCommandSelection {
   anchorOffset: number;
   headOffset?: number;
@@ -18,134 +20,165 @@ export interface SlashTriggerMatch {
   matchStartInLine: number;
 }
 
-export const SLASH_COMMANDS: readonly SlashCommand[] = [
+interface SlashCommandDef {
+  id: string;
+  labelKey: TranslationKey;
+  keywords: string;
+  icon: string;
+  hint: string;
+  insertKey?: TranslationKey;
+  staticInsert?: string;
+  resolveSelection: (locale: LocaleId) => SlashCommandSelection;
+}
+
+const SLASH_COMMAND_DEFS: readonly SlashCommandDef[] = [
   {
     id: "h1",
-    label: "标题 1",
-    keywords: "h1 title biaoti 标题",
+    labelKey: "slash.cmd.h1",
+    keywords: "h1 title heading biaoti 标题",
     icon: "H1",
     hint: "#",
-    insert: "# ",
-    selection: { anchorOffset: 2 },
+    staticInsert: "# ",
+    resolveSelection: () => ({ anchorOffset: 2 }),
   },
   {
     id: "h2",
-    label: "标题 2",
-    keywords: "h2 subtitle 标题",
+    labelKey: "slash.cmd.h2",
+    keywords: "h2 subtitle heading 标题",
     icon: "H2",
     hint: "##",
-    insert: "## ",
-    selection: { anchorOffset: 3 },
+    staticInsert: "## ",
+    resolveSelection: () => ({ anchorOffset: 3 }),
   },
   {
     id: "h3",
-    label: "标题 3",
-    keywords: "h3 标题",
+    labelKey: "slash.cmd.h3",
+    keywords: "h3 heading 标题",
     icon: "H3",
     hint: "###",
-    insert: "### ",
-    selection: { anchorOffset: 4 },
+    staticInsert: "### ",
+    resolveSelection: () => ({ anchorOffset: 4 }),
   },
   {
     id: "h4",
-    label: "标题 4",
-    keywords: "h4 标题",
+    labelKey: "slash.cmd.h4",
+    keywords: "h4 heading 标题",
     icon: "H4",
     hint: "####",
-    insert: "#### ",
-    selection: { anchorOffset: 5 },
+    staticInsert: "#### ",
+    resolveSelection: () => ({ anchorOffset: 5 }),
   },
   {
     id: "ul",
-    label: "项目符号列表",
-    keywords: "ul bullet list 列表 无序",
+    labelKey: "slash.cmd.ul",
+    keywords: "ul bullet list unordered 列表 无序",
     icon: "≡",
     hint: "-",
-    insert: "- ",
-    selection: { anchorOffset: 2 },
+    staticInsert: "- ",
+    resolveSelection: () => ({ anchorOffset: 2 }),
   },
   {
     id: "ol",
-    label: "有序列表",
-    keywords: "ol ordered number 列表 有序",
+    labelKey: "slash.cmd.ol",
+    keywords: "ol ordered number list 列表 有序",
     icon: "1.",
     hint: "1.",
-    insert: "1. ",
-    selection: { anchorOffset: 3 },
+    staticInsert: "1. ",
+    resolveSelection: () => ({ anchorOffset: 3 }),
   },
   {
     id: "todo",
-    label: "待办事项",
+    labelKey: "slash.cmd.todo",
     keywords: "todo task check 待办",
     icon: "☑",
     hint: "[]",
-    insert: "- [ ] ",
-    selection: { anchorOffset: 6 },
+    staticInsert: "- [ ] ",
+    resolveSelection: () => ({ anchorOffset: 6 }),
   },
   {
     id: "callout",
-    label: "标注",
+    labelKey: "slash.cmd.callout",
     keywords: "callout note tip 标注 提示",
     icon: "T",
     hint: "[!NOTE]",
-    insert: "> [!NOTE]\n> ",
-    selection: { anchorOffset: 12 },
+    staticInsert: "> [!NOTE]\n> ",
+    resolveSelection: () => ({ anchorOffset: 12 }),
   },
   {
     id: "quote",
-    label: "引用",
+    labelKey: "slash.cmd.quote",
     keywords: "quote blockquote 引用",
     icon: "❝",
     hint: "\"",
-    insert: "> ",
-    selection: { anchorOffset: 2 },
+    staticInsert: "> ",
+    resolveSelection: () => ({ anchorOffset: 2 }),
   },
   {
     id: "table",
-    label: "表格",
+    labelKey: "slash.cmd.table",
     keywords: "table grid 表格",
     icon: "⊞",
     hint: "| |",
-    insert: "| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n",
-    selection: { anchorOffset: 2, headOffset: 5 },
+    insertKey: "slash.cmd.tableInsert",
+    resolveSelection: (locale) =>
+      locale === "en-US"
+        ? { anchorOffset: 2, headOffset: 10 }
+        : { anchorOffset: 2, headOffset: 5 },
   },
   {
     id: "hr",
-    label: "分隔线",
+    labelKey: "slash.cmd.hr",
     keywords: "hr divider line 分隔",
     icon: "—",
     hint: "---",
-    insert: "---\n",
-    selection: { anchorOffset: 4 },
+    staticInsert: "---\n",
+    resolveSelection: () => ({ anchorOffset: 4 }),
   },
   {
     id: "code",
-    label: "代码块",
-    keywords: "code fence 代码",
+    labelKey: "slash.cmd.code",
+    keywords: "code fence block 代码",
     icon: "</>",
     hint: "```",
-    insert: "```\n\n```",
-    selection: { anchorOffset: 4 },
+    staticInsert: "```\n\n```",
+    resolveSelection: () => ({ anchorOffset: 4 }),
   },
   {
     id: "link",
-    label: "链接",
+    labelKey: "slash.cmd.link",
     keywords: "link url 链接",
     icon: "🔗",
     hint: "[]()",
-    insert: "[链接文字](https://)",
-    selection: { anchorOffset: 1, headOffset: 5 },
+    insertKey: "slash.cmd.linkInsert",
+    resolveSelection: (locale) =>
+      locale === "en-US"
+        ? { anchorOffset: 1, headOffset: 10 }
+        : { anchorOffset: 1, headOffset: 5 },
   },
   {
     id: "image",
-    label: "图片",
+    labelKey: "slash.cmd.image",
     keywords: "image picture img tupian 图片 插图",
     icon: "🖼",
     hint: "![]()",
-    insert: "",
-    selection: { anchorOffset: 0 },
+    staticInsert: "",
+    resolveSelection: () => ({ anchorOffset: 0 }),
   },
 ];
+
+export function getSlashCommands(locale: LocaleId = getLocale()): SlashCommand[] {
+  return SLASH_COMMAND_DEFS.map((def) => ({
+    id: def.id,
+    label: t(def.labelKey, undefined, locale),
+    keywords: def.keywords,
+    icon: def.icon,
+    hint: def.hint,
+    insert: def.insertKey ? t(def.insertKey, undefined, locale) : (def.staticInsert ?? ""),
+    selection: def.resolveSelection(locale),
+  }));
+}
+
+export const SLASH_COMMANDS: readonly SlashCommand[] = getSlashCommands("zh-CN");
 
 const SLASH_TRIGGER_RE = /(?:^|\s)\/([^\s]*)$/;
 
@@ -172,14 +205,18 @@ export function matchSlashTrigger(
 }
 
 /**
- * Filters `SLASH_COMMANDS` case-insensitively by id, label, or keywords.
+ * Filters slash commands case-insensitively by id, localized label, or bilingual keywords.
  */
-export function filterSlashCommands(query: string): SlashCommand[] {
+export function filterSlashCommands(
+  query: string,
+  locale: LocaleId = getLocale()
+): SlashCommand[] {
+  const commands = getSlashCommands(locale);
   const normalized = query.toLowerCase();
   if (!normalized) {
-    return [...SLASH_COMMANDS];
+    return commands;
   }
-  return SLASH_COMMANDS.filter(
+  return commands.filter(
     (cmd) =>
       cmd.id.toLowerCase().includes(normalized) ||
       cmd.label.toLowerCase().includes(normalized) ||

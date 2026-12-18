@@ -6,13 +6,25 @@ import { MapMode } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { createExportPopover } from "./components/export-popover";
 import { createHistoryModal } from "./components/history-modal";
+import { createLocalePopover } from "./components/locale-popover";
 import { createPathModal } from "./components/path-modal";
 import { createSlashPopover, type SlashAnchorCoords } from "./components/slash-popover";
 import { createThemePopover } from "./components/theme-popover";
 import { createToastContainer } from "./components/toast";
 import { createMarkdownEditor, type MarkdownEditorController } from "./editor/cm-editor";
 import {
-  formatErrorMessage,
+  detectDefaultLocale,
+  formatLocalizedError,
+  getLocale,
+  getLocalePreset,
+  normalizeLocaleId,
+  onLocaleChange,
+  readCachedLocale,
+  setLocale,
+  t,
+  type LocaleId,
+} from "./i18n";
+import {
   ipcClient,
   type HostIpcClient,
   type ImportImageResult,
@@ -103,16 +115,16 @@ function formatMissingAssetsWarning(missing: string[]): string {
       const parts = cleaned.split(/[\\/]/);
       return parts[parts.length - 1] || cleaned;
     })
-    .join("、");
-  const suffix = missing.length > 3 ? ` 等 ${missing.length} 项` : "";
-  return `部分图片资源不可用，已跳过或降级显示（${preview}${suffix}）`;
+    .join(t("image.listSep"));
+  const suffix = missing.length > 3 ? t("image.missingMore", { count: missing.length }) : "";
+  return t("image.missingAssetsWarning", { preview, suffix });
 }
 
 function createPrintImageFallback(alt: string, rawSrc: string): HTMLElement {
   const span = document.createElement("span");
   span.className = "print-img-fallback";
   const label = alt.trim() || rawSrc.trim() || "image";
-  span.textContent = `[图片不可用: ${label}]`;
+  span.textContent = t("image.unavailableFallback", { label });
   return span;
 }
 
@@ -197,18 +209,18 @@ function renderShell(root: HTMLElement): void {
           <span class="doc-pill" id="docName">--</span>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="menu-btn" id="newBtn" title="Cmd/Ctrl+N" disabled>＋ 新建</button>
-          <button type="button" class="menu-btn" id="historyBtn" title="Cmd/Ctrl+O" disabled>打开历史</button>
-          <button type="button" class="menu-btn" id="pathBtn" title="Cmd/Ctrl+," disabled>存储路径</button>
-          <button type="button" class="menu-btn theme-trigger" id="topThemeBtn" title="切换主题" aria-haspopup="listbox" disabled>
+          <button type="button" class="menu-btn" id="newBtn" title="${t("topbar.newTitle")}" disabled>${t("topbar.new")}</button>
+          <button type="button" class="menu-btn" id="historyBtn" title="${t("topbar.historyTitle")}" disabled>${t("topbar.history")}</button>
+          <button type="button" class="menu-btn" id="pathBtn" title="${t("topbar.pathTitle")}" disabled>${t("topbar.path")}</button>
+          <button type="button" class="menu-btn theme-trigger" id="topThemeBtn" title="${t("topbar.themeTitle")}" aria-haspopup="listbox" disabled>
             <span class="theme-swatch"></span>
-            <span>主题</span>
+            <span id="topThemeLabel">${t("topbar.theme")}</span>
           </button>
-          <button type="button" class="menu-btn" id="exportBtn" title="导出文档" aria-haspopup="menu" disabled>导出 ▾</button>
-          <button type="button" class="menu-btn" id="printBtn" title="打印文档" disabled>打印</button>
+          <button type="button" class="menu-btn" id="exportBtn" title="${t("topbar.exportTitle")}" aria-haspopup="menu" disabled>${t("topbar.export")}</button>
+          <button type="button" class="menu-btn" id="printBtn" title="${t("topbar.printTitle")}" disabled>${t("topbar.print")}</button>
           <span class="save-pill" id="savePill">
             <span class="save-dot blocked" id="saveDot"></span>
-            <span id="saveText">等待配置存储路径</span>
+            <span id="saveText">${t("save.waitingConfig")}</span>
           </span>
         </div>
       </header>
@@ -221,20 +233,25 @@ function renderShell(root: HTMLElement): void {
 
       <footer class="statusbar">
         <div class="status-group">
-          <span class="status-path" id="statusStorageDir">存储路径: 未配置</span>
+          <span class="status-path" id="statusStorageDir">${t("status.storageDirUnset")}</span>
           <span class="status-sep"></span>
-          <span>分屏: <strong id="splitRatio">50% / 50%</strong></span>
+          <span class="status-split"><span id="statusSplitLabel">${t("status.splitLabel")}</span> <strong id="splitRatio">50% / 50%</strong></span>
         </div>
         <div class="status-group status-group-controls">
-          <span class="status-word-count" id="wordCountLabel">0 字 · 0 字符</span>
+          <span class="status-word-count" id="wordCountLabel">${formatWordCount({ words: 0, chars: 0 })}</span>
           <span class="status-sep"></span>
           <button type="button" class="status-btn active" id="syncScrollBtn" aria-pressed="true" disabled>
-            <span id="syncLabel">同步滚动: 开</span>
+            <span id="syncLabel">${t("status.syncScrollOn")}</span>
           </button>
           <span class="status-sep"></span>
           <button type="button" class="status-btn" id="themeBtn" aria-haspopup="listbox" disabled>
             <span class="theme-swatch"></span>
             <span id="themeNameLabel">Obsidian Studio</span>
+            <span>▾</span>
+          </button>
+          <span class="status-sep"></span>
+          <button type="button" class="status-btn" id="localeBtn" aria-haspopup="listbox" aria-label="${t("status.languageAria")}" disabled>
+            <span id="localeLabel">${getLocalePreset().label}</span>
             <span>▾</span>
           </button>
         </div>
@@ -254,16 +271,20 @@ function showDiscardConfirmDialog(
     scrim.setAttribute("role", "alertdialog");
     scrim.setAttribute("aria-modal", "true");
 
-    const detail = errorMessage ? `（${errorMessage}）` : "";
+    const detail = errorMessage
+      ? getLocale() === "zh-CN"
+        ? `（${errorMessage}）`
+        : ` (${errorMessage})`
+      : "";
     scrim.innerHTML = `
       <div class="path-modal">
-        <div class="pm-title">自动保存失败</div>
+        <div class="pm-title">${t("discard.title")}</div>
         <p class="pm-desc">
-          当前文档仍有未保存的更改，关闭前自动落盘失败${detail}。您可以返回编辑器重设存储路径，或放弃未保存的更改并关闭窗口。
+          ${t("discard.desc", { detail })}
         </p>
         <div class="pm-actions">
-          <button type="button" class="btn-sec" id="discardCancelBtn">返回编辑器</button>
-          <button type="button" class="btn-pri" id="discardConfirmBtn">放弃更改并关闭</button>
+          <button type="button" class="btn-sec" id="discardCancelBtn">${t("discard.cancel")}</button>
+          <button type="button" class="btn-pri" id="discardConfirmBtn">${t("discard.confirm")}</button>
         </div>
       </div>
     `;
@@ -303,6 +324,14 @@ export async function bootstrapWorkspace(
   const initialTheme = normalizeThemeId(initPayload?.config?.theme);
   applyThemeToDocument(initialTheme);
 
+  const configLocale = normalizeLocaleId(initPayload?.config?.locale);
+  const cachedLocale = readCachedLocale();
+  const initialLocale = configLocale ?? cachedLocale ?? detectDefaultLocale();
+  setLocale(initialLocale, {
+    persistCache: Boolean(configLocale || cachedLocale),
+    notify: false,
+  });
+
   renderShell(root);
 
   const appShell = root.querySelector<HTMLElement>("#appShell")!;
@@ -311,6 +340,7 @@ export async function bootstrapWorkspace(
   const historyBtnEl = root.querySelector<HTMLButtonElement>("#historyBtn")!;
   const pathBtnEl = root.querySelector<HTMLButtonElement>("#pathBtn")!;
   const topThemeBtnEl = root.querySelector<HTMLButtonElement>("#topThemeBtn")!;
+  const topThemeLabelEl = root.querySelector<HTMLElement>("#topThemeLabel")!;
   const exportBtnEl = root.querySelector<HTMLButtonElement>("#exportBtn")!;
   const printBtnEl = root.querySelector<HTMLButtonElement>("#printBtn")!;
   const savePillEl = root.querySelector<HTMLElement>("#savePill")!;
@@ -321,12 +351,15 @@ export async function bootstrapWorkspace(
   const resizerEl = root.querySelector<HTMLElement>("#resizer")!;
   const previewPaneEl = root.querySelector<HTMLElement>("#previewPane")!;
   const statusStorageDirEl = root.querySelector<HTMLElement>("#statusStorageDir")!;
+  const statusSplitLabelEl = root.querySelector<HTMLElement>("#statusSplitLabel")!;
   const splitRatioEl = root.querySelector<HTMLElement>("#splitRatio")!;
   const wordCountLabelEl = root.querySelector<HTMLElement>("#wordCountLabel")!;
   const syncScrollBtnEl = root.querySelector<HTMLButtonElement>("#syncScrollBtn")!;
   const syncLabelEl = root.querySelector<HTMLElement>("#syncLabel")!;
   const themeBtnEl = root.querySelector<HTMLButtonElement>("#themeBtn")!;
   const themeNameLabelEl = root.querySelector<HTMLElement>("#themeNameLabel")!;
+  const localeBtnEl = root.querySelector<HTMLButtonElement>("#localeBtn")!;
+  const localeLabelEl = root.querySelector<HTMLElement>("#localeLabel")!;
 
   let unlocked = false;
   let destroyed = false;
@@ -350,6 +383,10 @@ export async function bootstrapWorkspace(
   let themeSaveError: string | null = null;
   let themeWriteEpoch = 0;
   let themeWriteChain: Promise<void> = Promise.resolve();
+  let localeSaveFailed = false;
+  let localeSaveError: string | null = null;
+  let localeWriteEpoch = 0;
+  let localeWriteChain: Promise<void> = Promise.resolve();
 
   let editor: MarkdownEditorController | null = null;
   let preview: MarkdownPreviewController | null = null;
@@ -362,25 +399,38 @@ export async function bootstrapWorkspace(
   };
 
   const renderSavePill = () => {
-    if (!unlocked) return;
+    if (!unlocked) {
+      saveTextEl.textContent = t("save.waitingConfig");
+      return;
+    }
 
     if (docSaveSnapshot.state === "SaveFailed") {
       savePillEl.classList.add("failed");
       saveDotEl.className = "save-dot failed";
-      saveTextEl.textContent = "保存失败：请检查存储路径";
+      saveTextEl.textContent = t("save.failed");
       savePillEl.setAttribute("role", "button");
       savePillEl.setAttribute("tabindex", "0");
-      savePillEl.title = docSaveSnapshot.errorMessage ?? "点击重设存储路径";
+      savePillEl.title = docSaveSnapshot.errorMessage ?? t("save.failedTooltip");
       return;
     }
 
     if (themeSaveFailed) {
       savePillEl.classList.add("failed");
       saveDotEl.className = "save-dot failed";
-      saveTextEl.textContent = "保存失败：主题配置未落盘";
+      saveTextEl.textContent = t("save.themeFailed");
       savePillEl.removeAttribute("role");
       savePillEl.removeAttribute("tabindex");
-      savePillEl.title = themeSaveError ?? "主题配置写入失败";
+      savePillEl.title = themeSaveError ?? t("save.themeFailedTooltip");
+      return;
+    }
+
+    if (localeSaveFailed) {
+      savePillEl.classList.add("failed");
+      saveDotEl.className = "save-dot failed";
+      saveTextEl.textContent = t("save.localeFailed");
+      savePillEl.removeAttribute("role");
+      savePillEl.removeAttribute("tabindex");
+      savePillEl.title = localeSaveError ?? t("save.localeFailedTooltip");
       return;
     }
 
@@ -392,17 +442,17 @@ export async function bootstrapWorkspace(
     switch (docSaveSnapshot.state) {
       case "BlankNew":
         saveDotEl.className = "save-dot";
-        saveTextEl.textContent = "已就绪";
+        saveTextEl.textContent = t("save.ready");
         break;
       case "Dirty":
       case "Saving":
       case "Flushing":
         saveDotEl.className = "save-dot saving";
-        saveTextEl.textContent = "保存中…";
+        saveTextEl.textContent = t("save.saving");
         break;
       case "Saved":
         saveDotEl.className = "save-dot";
-        saveTextEl.textContent = "已自动保存";
+        saveTextEl.textContent = t("save.saved");
         break;
     }
   };
@@ -430,7 +480,30 @@ export async function bootstrapWorkspace(
       .catch((err) => {
         if (myEpoch === themeWriteEpoch) {
           themeSaveFailed = true;
-          themeSaveError = formatErrorMessage(err);
+          themeSaveError = formatLocalizedError(err);
+          renderSavePill();
+        }
+      });
+  };
+
+  const persistLocale = (localeId: LocaleId) => {
+    if (!client.updateLocale) return;
+    localeWriteEpoch += 1;
+    const myEpoch = localeWriteEpoch;
+    localeWriteChain = localeWriteChain
+      .then(async () => {
+        if (myEpoch !== localeWriteEpoch) return;
+        await client.updateLocale!(localeId);
+        if (myEpoch === localeWriteEpoch) {
+          localeSaveFailed = false;
+          localeSaveError = null;
+          renderSavePill();
+        }
+      })
+      .catch((err) => {
+        if (myEpoch === localeWriteEpoch) {
+          localeSaveFailed = true;
+          localeSaveError = formatLocalizedError(err);
           renderSavePill();
         }
       });
@@ -455,25 +528,25 @@ export async function bootstrapWorkspace(
     if (failures.length > 0 || skippedCount > 0) {
       const parts: string[] = [];
       if (insertedCount > 0) {
-        parts.push(`已插入 ${insertedCount} 张图片`);
+        parts.push(t("image.insertedCount", { count: insertedCount }));
       }
       if (failures.length > 0) {
-        parts.push(`${failures.length} 张失败（${failures[0]}）`);
+        parts.push(t("image.failedCount", { count: failures.length, reason: failures[0] }));
       }
       if (skippedCount > 0) {
-        parts.push(`单次最多处理 ${MAX_DROP_BATCH} 张，已忽略 ${skippedCount} 张`);
+        parts.push(t("image.skippedBatch", { max: MAX_DROP_BATCH, count: skippedCount }));
       }
-      toast.show(parts.join("，"), insertedCount > 0 ? "warn" : "error");
+      toast.show(parts.join(t("image.summarySep")), insertedCount > 0 ? "warn" : "error");
     } else if (renamed.length === 1) {
-      toast.show(`存在同名图片，已自动重命名为 ${renamed[0]}`, "info");
+      toast.show(t("image.renamedSingle", { filename: renamed[0] }), "info");
     } else if (renamed.length > 1) {
-      toast.show(`存在同名图片，已自动重命名 ${renamed.length} 张图片`, "info");
+      toast.show(t("image.renamedMulti", { count: renamed.length }), "info");
     }
   };
 
   const importImagePaths = async (paths: string[]) => {
     if (!unlocked || !currentStorageDir || !editor) {
-      toast.show("请先配置存储路径并打开文档", "warn");
+      toast.show(t("image.needStorage"), "warn");
       return;
     }
 
@@ -491,7 +564,7 @@ export async function bootstrapWorkspace(
           renamed.push(res.filename);
         }
       } catch (err) {
-        failures.push(formatErrorMessage(err));
+        failures.push(formatLocalizedError(err));
       }
     }
 
@@ -501,7 +574,7 @@ export async function bootstrapWorkspace(
 
   const importImageFileList = async (rawFiles: File[], fromClipboard: boolean) => {
     if (!unlocked || !currentStorageDir || !editor) {
-      toast.show("请先配置存储路径并打开文档", "warn");
+      toast.show(t("image.needStorage"), "warn");
       return;
     }
 
@@ -519,7 +592,7 @@ export async function bootstrapWorkspace(
           res = await client.importImageFromPath(localPath);
         } else {
           if (file.size > MAX_IMAGE_BYTES) {
-            failures.push("图片体积超过 10 MB 上限");
+            failures.push(t("image.tooLarge"));
             continue;
           }
           const hint =
@@ -535,7 +608,7 @@ export async function bootstrapWorkspace(
           renamed.push(res.filename);
         }
       } catch (err) {
-        failures.push(formatErrorMessage(err));
+        failures.push(formatLocalizedError(err));
       }
     }
 
@@ -545,7 +618,7 @@ export async function bootstrapWorkspace(
 
   const handlePickImageCommand = async () => {
     if (!unlocked || !currentStorageDir || !editor) {
-      toast.show("请先配置存储路径并打开文档", "warn");
+      toast.show(t("image.needStorage"), "warn");
       return;
     }
     try {
@@ -557,10 +630,10 @@ export async function bootstrapWorkspace(
       const res = await client.importImageFromPath(pickedPath);
       insertImportedImages([res]);
       if (res.renamed_on_conflict) {
-        toast.show(`存在同名图片，已自动重命名为 ${res.filename}`, "info");
+        toast.show(t("image.renamedSingle", { filename: res.filename }), "info");
       }
     } catch (err) {
-      toast.show(formatErrorMessage(err), "error");
+      toast.show(formatLocalizedError(err), "error");
     }
   };
 
@@ -583,6 +656,20 @@ export async function bootstrapWorkspace(
         void handleExportHtml();
       } else {
         void handleExportPdf();
+      }
+    },
+  });
+
+  const localePopover = createLocalePopover(appShell, {
+    initialLocale,
+    triggers: [localeBtnEl],
+    onSelect: (nextLocale) => {
+      if (nextLocale === getLocale()) {
+        return;
+      }
+      setLocale(nextLocale);
+      if (unlocked) {
+        persistLocale(nextLocale);
       }
     },
   });
@@ -660,7 +747,7 @@ export async function bootstrapWorkspace(
   const applyStorageConfig = (config: StorageConfig) => {
     currentStorageDir = config.storage_dir;
     assetCacheEpoch += 1;
-    statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
+    statusStorageDirEl.textContent = t("status.storageDir", { dir: config.storage_dir });
     resizer?.setRatio(config.split_ratio);
   };
 
@@ -669,7 +756,7 @@ export async function bootstrapWorkspace(
     unlocked = true;
     currentStorageDir = config.storage_dir;
     assetCacheEpoch += 1;
-    statusStorageDirEl.textContent = `存储路径: ${config.storage_dir}`;
+    statusStorageDirEl.textContent = t("status.storageDir", { dir: config.storage_dir });
     docNameEl.textContent = target.filename;
 
     preview = createMarkdownPreview(previewPaneEl, {
@@ -679,7 +766,7 @@ export async function bootstrapWorkspace(
       onOpenExternalUrl: (url) => {
         if (!client.openExternalUrl) return;
         void client.openExternalUrl(url).catch((err) => {
-          toast.show(`无法打开链接：${formatErrorMessage(err)}`, "error");
+          toast.show(t("link.openFailed", { error: formatLocalizedError(err) }), "error");
         });
       },
     });
@@ -888,7 +975,7 @@ export async function bootstrapWorkspace(
       onEnabledChange: (enabled) => {
         syncScrollBtnEl.classList.toggle("active", enabled);
         syncScrollBtnEl.setAttribute("aria-pressed", String(enabled));
-        syncLabelEl.textContent = `同步滚动: ${enabled ? "开" : "关"}`;
+        syncLabelEl.textContent = t(enabled ? "status.syncScrollOn" : "status.syncScrollOff");
       },
     });
     resizer = createSplitResizer({
@@ -909,6 +996,7 @@ export async function bootstrapWorkspace(
     printBtnEl.disabled = false;
     syncScrollBtnEl.disabled = false;
     themeBtnEl.disabled = false;
+    localeBtnEl.disabled = false;
     updateWordCount("");
     docSaveSnapshot = {
       state: "BlankNew",
@@ -924,6 +1012,7 @@ export async function bootstrapWorkspace(
     closeSlashPopover(slashOpts);
     themePopover.close(false);
     exportPopover.close(false);
+    localePopover.close(false);
   }
 
   const resetToBlankNew = async (preallocated?: Awaited<ReturnType<HostIpcClient["allocateBlankFilename"]>>) => {
@@ -944,6 +1033,10 @@ export async function bootstrapWorkspace(
     onConfirmed: async (savedConfig) => {
       if (!unlocked || pathModalMode === "initial") {
         await unlockWorkspace(savedConfig);
+        const pendingLocale = readCachedLocale();
+        if (pendingLocale && normalizeLocaleId(savedConfig.locale) !== pendingLocale) {
+          persistLocale(pendingLocale);
+        }
         return;
       }
       if (pathModalMode === "recovery") {
@@ -952,7 +1045,7 @@ export async function bootstrapWorkspace(
         if (saveQueue) {
           const ok = await saveQueue.retryWithStorageDir(savedConfig.storage_dir);
           if (!ok) {
-            throw new Error(lastSaveError ?? "重新保存文档失败");
+            throw new Error(lastSaveError ?? t("recovery.saveFailed"));
           }
         }
         editor?.focus();
@@ -984,7 +1077,7 @@ export async function bootstrapWorkspace(
       try {
         const flushed = await saveQueue.flush();
         if (!flushed) {
-          throw new Error(lastSaveError ?? "当前文档保存失败，无法切换");
+          throw new Error(lastSaveError ?? t("history.flushFailed"));
         }
         const doc = await client.readDocument(item.full_path);
         closeFloatingPopovers({ resetState: true });
@@ -1008,7 +1101,7 @@ export async function bootstrapWorkspace(
     pathModalMode = "recovery";
     modal.open(currentStorageDir, lastSaveError, {
       cancellable: true,
-      confirmLabel: "确认并重新保存",
+      confirmMode: "recovery",
       onCancel: () => {
         editor?.focus();
       },
@@ -1058,10 +1151,10 @@ export async function bootstrapWorkspace(
       if (res.missing_assets.length > 0) {
         toast.show(formatMissingAssetsWarning(res.missing_assets), "warn");
       } else {
-        toast.show("已导出为自包含 HTML", "info");
+        toast.show(t("export.htmlSuccess"), "info");
       }
     } catch (err) {
-      toast.show(`导出 HTML 失败：${formatErrorMessage(err)}`, "error");
+      toast.show(t("export.htmlFailed", { error: formatLocalizedError(err) }), "error");
     } finally {
       exportInProgress = false;
     }
@@ -1148,7 +1241,7 @@ export async function bootstrapWorkspace(
         cleanupPrintDom();
       }
     } catch (err) {
-      toast.show(`${actionLabel}失败：${formatErrorMessage(err)}`, "error");
+      toast.show(t("print.failed", { action: actionLabel, error: formatLocalizedError(err) }), "error");
       if (typeof document !== "undefined") {
         document.title = prevTitle;
       }
@@ -1221,10 +1314,10 @@ export async function bootstrapWorkspace(
         return;
       }
       if (issues.length === 0) {
-        toast.show("已导出为分页 PDF", "info");
+        toast.show(t("export.pdfSuccess"), "info");
       }
     } catch (err) {
-      toast.show(`导出 PDF 失败：${formatErrorMessage(err)}`, "error");
+      toast.show(t("export.pdfFailed", { error: formatLocalizedError(err) }), "error");
     } finally {
       if (typeof document !== "undefined") {
         document.title = prevTitle;
@@ -1242,7 +1335,7 @@ export async function bootstrapWorkspace(
   }
 
   async function handlePrint(): Promise<void> {
-    await runSystemPrintFlow("打印");
+    await runSystemPrintFlow(t("print.actionLabel"));
   }
 
   const handleNewDocument = async () => {
@@ -1293,7 +1386,7 @@ export async function bootstrapWorkspace(
     pathModalMode = "switch";
     modal.open(currentStorageDir, null, {
       cancellable: true,
-      confirmLabel: "确认切换路径",
+      confirmMode: "switch",
       onCancel: () => {
         editor?.focus();
       },
@@ -1313,12 +1406,14 @@ export async function bootstrapWorkspace(
     if (!canRunTopbarAction()) return;
     closeSlashPopover();
     exportPopover.close(false);
+    localePopover.close(false);
     themePopover.toggle("top", topThemeBtnEl);
   });
   exportBtnEl.addEventListener("click", () => {
     if (!canRunTopbarAction()) return;
     closeSlashPopover();
     themePopover.close(false);
+    localePopover.close(false);
     exportPopover.toggle(exportBtnEl);
   });
   printBtnEl.addEventListener("click", () => {
@@ -1326,13 +1421,22 @@ export async function bootstrapWorkspace(
     closeSlashPopover();
     themePopover.close(false);
     exportPopover.close(false);
+    localePopover.close(false);
     void handlePrint();
   });
   themeBtnEl.addEventListener("click", () => {
     if (!canRunTopbarAction()) return;
     closeSlashPopover();
     exportPopover.close(false);
+    localePopover.close(false);
     themePopover.toggle("bottom", themeBtnEl);
+  });
+  localeBtnEl.addEventListener("click", () => {
+    if (!canRunTopbarAction()) return;
+    closeSlashPopover();
+    exportPopover.close(false);
+    themePopover.close(false);
+    localePopover.toggle(localeBtnEl);
   });
   syncScrollBtnEl.addEventListener("click", () => {
     if (!unlocked) return;
@@ -1478,24 +1582,67 @@ export async function bootstrapWorkspace(
     window.addEventListener("beforeunload", handleBeforeUnload);
   }
 
+  const refreshLocaleUi = (nextLocale: LocaleId) => {
+    newBtnEl.textContent = t("topbar.new");
+    newBtnEl.title = t("topbar.newTitle");
+    historyBtnEl.textContent = t("topbar.history");
+    historyBtnEl.title = t("topbar.historyTitle");
+    pathBtnEl.textContent = t("topbar.path");
+    pathBtnEl.title = t("topbar.pathTitle");
+    topThemeBtnEl.title = t("topbar.themeTitle");
+    topThemeLabelEl.textContent = t("topbar.theme");
+    exportBtnEl.textContent = t("topbar.export");
+    exportBtnEl.title = t("topbar.exportTitle");
+    printBtnEl.textContent = t("topbar.print");
+    printBtnEl.title = t("topbar.printTitle");
+
+    statusStorageDirEl.textContent = currentStorageDir
+      ? t("status.storageDir", { dir: currentStorageDir })
+      : t("status.storageDirUnset");
+    statusSplitLabelEl.textContent = t("status.splitLabel");
+    updateWordCount(editor?.getValue() ?? "");
+    const syncEnabled = syncScroll?.isEnabled() ?? true;
+    syncLabelEl.textContent = t(syncEnabled ? "status.syncScrollOn" : "status.syncScrollOff");
+    localeBtnEl.setAttribute("aria-label", t("status.languageAria"));
+    localeLabelEl.textContent = getLocalePreset(nextLocale).label;
+
+    localePopover.setSelectedLocale(nextLocale);
+    localePopover.refreshLocale();
+    themePopover.refreshLocale();
+    exportPopover.refreshLocale();
+    slashPopover.refreshLocale();
+    modal.refreshLocale();
+    historyModal.refreshLocale();
+    editor?.setPlaceholder(t("editor.placeholder"));
+    renderSavePill();
+  };
+
+  const unsubscribeLocale = onLocaleChange(refreshLocaleUi);
+
   try {
     if (initError) {
       throw initError;
     }
     if (initPayload?.is_dir_valid && initPayload.config) {
       await unlockWorkspace(initPayload.config);
+      if (!configLocale && cachedLocale) {
+        persistLocale(cachedLocale);
+      }
     } else {
       const fallbackPath =
         initPayload?.config?.storage_dir &&
         initPayload.validation_error?.code !== "CONFIG_READ_FAILED"
           ? initPayload.config.storage_dir
           : initPayload?.default_dir ?? "~/Documents/MarkdownCat";
-      modal.open(fallbackPath, initPayload?.validation_error?.message ?? null, {
+      const initialErr = initPayload?.validation_error
+        ? formatLocalizedError(initPayload.validation_error)
+        : null;
+      modal.open(fallbackPath, initialErr, {
         cancellable: false,
       });
     }
   } catch (err) {
-    modal.open("~/Documents/MarkdownCat", formatErrorMessage(err), {
+    modal.open("~/Documents/MarkdownCat", formatLocalizedError(err), {
       cancellable: false,
     });
   } finally {
@@ -1527,8 +1674,10 @@ export async function bootstrapWorkspace(
       }
       slashPopover.destroy();
       syncScroll?.destroy();
+      localePopover.destroy();
       themePopover.destroy();
       exportPopover.destroy();
+      unsubscribeLocale();
       editor?.destroy();
       preview?.destroy();
       resizer?.destroy();

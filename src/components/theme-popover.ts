@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { THEME_PRESETS, type ThemeId } from "../workspace/theme-manager";
 
 export type ThemePopoverAnchor = "top" | "bottom";
@@ -13,6 +14,7 @@ export interface ThemePopoverController {
   close(restoreFocus?: boolean): void;
   isOpen(): boolean;
   setSelectedTheme(themeId: ThemeId): void;
+  refreshLocale(): void;
   destroy(): void;
 }
 
@@ -33,11 +35,11 @@ export function createThemePopover(
   popover.className = "theme-popover";
   popover.id = "themePopover";
   popover.setAttribute("role", "listbox");
-  popover.setAttribute("aria-label", "Antigravity 主题");
+  popover.setAttribute("aria-label", t("theme.ariaLabel"));
 
   const header = document.createElement("div");
   header.className = "theme-popover-header";
-  header.textContent = "Antigravity ThemePreset";
+  header.textContent = t("theme.header");
   popover.appendChild(header);
 
   const optionEls: HTMLButtonElement[] = THEME_PRESETS.map((preset) => {
@@ -194,6 +196,10 @@ export function createThemePopover(
         THEME_PRESETS.findIndex((preset) => preset.id === selectedTheme)
       );
       syncOptionStates(false);
+    },
+    refreshLocale: () => {
+      popover.setAttribute("aria-label", t("theme.ariaLabel"));
+      header.textContent = t("theme.header");
     },
     destroy: () => {
       popover.removeEventListener("keydown", handlePopoverKeyDown);

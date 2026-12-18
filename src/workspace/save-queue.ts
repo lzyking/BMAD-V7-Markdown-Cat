@@ -1,4 +1,5 @@
-import { formatErrorMessage, type HostIpcClient } from "../ipc/client";
+import { formatLocalizedError } from "../i18n";
+import { type HostIpcClient } from "../ipc/client";
 
 export type SaveQueueState =
   | "BlankNew"
@@ -129,7 +130,7 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueueController 
       return false;
     } catch (err) {
       state = "SaveFailed";
-      lastErrorMessage = formatErrorMessage(err);
+      lastErrorMessage = formatLocalizedError(err);
       emit();
       return false;
     }

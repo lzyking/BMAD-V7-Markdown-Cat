@@ -1,0 +1,3 @@
+- (outcome) User sided with Sally on statusbar language switcher and chose slash command templates to follow UI locale.
+- (outcome) User confirmed keeping pre-onboarding manual language toggle inside the path modal.
+- (outcome) Locked Multi-Language scope first; deferred Save As/Rename to deferred-work.md.
